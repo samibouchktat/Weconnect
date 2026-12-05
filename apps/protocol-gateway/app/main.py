@@ -1,0 +1,86 @@
+import asyncio
+import logging
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import AsyncExitStack, asynccontextmanager
+
+from fastapi import FastAPI, Request, Response
+from redis.asyncio import Redis
+from weconnect_contracts.health import Check, HealthReport
+from weconnect_protocol_sdk import GatewayContext
+
+from app.registry import ProtocolRegistry
+from app.settings import Settings
+from app.streams import EventPublisher
+
+logger = logging.getLogger(__name__)
+SERVICE = "protocol-gateway"
+
+
+async def probe(name: str, check: Callable[[], Awaitable[bool]]) -> tuple[str, Check]:
+    try:
+        async with asyncio.timeout(3):
+            return name, Check.UP if await check() else Check.DOWN
+    except Exception:
+        logger.warning("dependency_probe_failed service=%s dependency=%s", SERVICE, name)
+        return name, Check.DOWN
+
+
+def create_app(
+    settings: Settings | None = None, registry: ProtocolRegistry | None = None
+) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+        config = settings or Settings()
+        protocols = registry if registry is not None else ProtocolRegistry.discover()
+        async with AsyncExitStack() as stack:
+            redis = Redis(
+                host=config.redis_host,
+                port=config.redis_port,
+                password=config.redis_password.get_secret_value(),
+                socket_connect_timeout=2,
+                socket_timeout=2,
+            )
+            stack.push_async_callback(redis.aclose)
+            app.state.redis = redis
+            app.state.adapters = protocols.adapters()
+            context = GatewayContext(publish=EventPublisher(redis).publish)
+            for adapter in app.state.adapters:
+                stack.push_async_callback(adapter.stop)
+                async with asyncio.timeout(10):
+                    await adapter.start(context)
+            yield
+
+    api = FastAPI(
+        title="WEConnect Protocol Gateway",
+        version="0.1.0",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+
+    @api.get("/health/live", response_model=HealthReport)
+    async def live(response: Response) -> HealthReport:
+        response.headers["Cache-Control"] = "no-store"
+        return HealthReport(service=SERVICE, status=Check.UP)
+
+    @api.get(
+        "/health/ready",
+        response_model=HealthReport,
+        responses={503: {"model": HealthReport, "description": "Dependency unavailable"}},
+    )
+    async def ready(request: Request, response: Response) -> HealthReport:
+        checks = await asyncio.gather(
+            probe("redis", request.app.state.redis.ping),
+            *(
+                probe(f"adapter:{adapter.protocol_id}", adapter.health_check)
+                for adapter in request.app.state.adapters
+            ),
+        )
+        report = HealthReport.from_checks(SERVICE, dict(checks))
+        response.headers["Cache-Control"] = "no-store"
+        if report.status is Check.DOWN:
+            response.status_code = 503
+        return report
+
+    return api

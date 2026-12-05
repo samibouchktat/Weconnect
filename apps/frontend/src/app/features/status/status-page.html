@@ -1,0 +1,75 @@
+<div class="status-page mx-auto max-w-6xl px-5 py-8 sm:px-8 lg:px-12 lg:py-12">
+  <header class="page-header">
+    <div>
+      <h1>État des services</h1>
+      <p>Disponibilité des composants de la plateforme WEConnect.</p>
+    </div>
+    <button pButton type="button" severity="secondary" [outlined]="true"
+            [loading]="loading()" (click)="refreshNow()">
+      <i class="pi pi-refresh" pButtonIcon aria-hidden="true"></i>
+      <span pButtonLabel>Actualiser</span>
+    </button>
+  </header>
+
+  <section class="overview" aria-labelledby="overview-heading">
+    <div class="overview-symbol" aria-hidden="true"><i class="pi pi-wave-pulse"></i></div>
+    <div class="overview-content">
+      <h2 id="overview-heading">Disponibilité de la plateforme</h2>
+      <p role="status" aria-live="polite">{{ summary() }}</p>
+    </div>
+    @if (checkedAt()) {
+      <div class="overview-total">
+        <strong>{{ available() }}<span> / {{ services.length }}</span></strong>
+        <small>services disponibles</small>
+      </div>
+    }
+  </section>
+
+  <section aria-labelledby="services-heading">
+    <div class="section-heading">
+      <h2 id="services-heading">Services applicatifs</h2>
+      @if (checkedAt(); as checked) {
+        <p class="check-time">Dernière vérification à
+          <time [attr.datetime]="checked.toISOString()">{{ checked | date:'HH:mm:ss' }}</time>
+        </p>
+      }
+    </div>
+    <div class="service-grid" [attr.aria-busy]="loading()">
+      @for (result of report(); track result.service.id) {
+        <article class="service-card">
+          <div class="service-card-top">
+            <div class="service-icon" aria-hidden="true"><i class="pi" [class]="result.service.icon"></i></div>
+            <p-tag [severity]="statusLabels[result.status].tone" [value]="statusLabels[result.status].label" />
+          </div>
+          <h3>{{ result.service.name }}</h3>
+          <p>{{ result.service.description }}</p>
+          @if (result.status === 'unreachable') {
+            <p class="probe-note">Aucune réponse valide de la sonde.</p>
+          } @else {
+            <dl class="dependency-list">
+              @for (entry of result.checks | keyvalue; track entry.key) {
+                <div>
+                  <dt>{{ names[entry.key] ?? entry.key }}</dt>
+                  <dd><span class="check-dot" [class.failed]="entry.value === 'down'"></span>
+                    {{ entry.value === 'up' ? 'Disponible' : 'Indisponible' }}
+                  </dd>
+                </div>
+              }
+            </dl>
+          }
+        </article>
+      } @empty {
+        @for (service of services; track service.id) {
+          <article class="service-card">
+            <div class="service-card-top">
+              <div class="service-icon" aria-hidden="true"><i class="pi" [class]="service.icon"></i></div>
+              <p-tag severity="secondary" value="Vérification…" />
+            </div>
+            <h3>{{ service.name }}</h3>
+            <p>{{ service.description }}</p>
+          </article>
+        }
+      }
+    </div>
+  </section>
+</div>

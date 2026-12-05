@@ -1,0 +1,54 @@
+name: WEConnect CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v7
+        with:
+          version: '0.13.13'
+      - run: uv python install 3.12
+      - run: uv sync --locked
+      - run: uv run --locked ruff check .
+      - run: uv run --locked --directory apps/core-api python -m pytest -q
+      - run: uv run --locked --directory apps/protocol-gateway python -m pytest -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.16.0'
+          cache: npm
+          cache-dependency-path: apps/frontend/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  compose-smoke:
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate development configuration
+        shell: pwsh
+        run: ./scripts/Initialize-Dev.ps1
+      - run: docker compose --profile dev config --quiet
+      - run: docker compose --profile dev up -d --build --wait --wait-timeout 180
+      - name: Check services, migration and broker authentication
+        shell: pwsh
+        run: ./tests/integration/Test-Dev.ps1
+      - if: failure()
+        run: docker compose --profile dev ps

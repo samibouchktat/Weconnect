@@ -1,0 +1,31 @@
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.secrets/
+*.pem
+*.key
+
+# Python
+.venv/
+.uv-cache/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Angular
+node_modules/
+.angular/
+dist/
+playwright-report/
+test-results/
+
+# Local tooling
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

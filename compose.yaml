@@ -1,0 +1,162 @@
+name: weconnect
+
+x-core-environment: &core-environment
+  POSTGRES_DB: ${POSTGRES_DB:-weconnect}
+  POSTGRES_USER: ${POSTGRES_USER:-weconnect}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Exécuter scripts/Initialize-Dev.ps1}
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?Exécuter scripts/Initialize-Dev.ps1}
+
+x-python-health: &python-health
+  interval: 10s
+  timeout: 5s
+  retries: 8
+  start_period: 15s
+
+services:
+  frontend:
+    image: weconnect-frontend:dev
+    build:
+      context: .
+      dockerfile: apps/frontend/Dockerfile
+    ports:
+      - "127.0.0.1:${WE_CONNECT_WEB_PORT:-18080}:8080"
+    depends_on:
+      - core-api
+      - core-worker
+      - protocol-gateway
+    networks: [edge]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/nginx-health"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  core-api:
+    image: weconnect-core:dev
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile.python
+      target: core
+    init: true
+    command: ["sh", "-ec", "alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000"]
+    environment: *core-environment
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [edge, core-data, events]
+    healthcheck:
+      <<: *python-health
+      test: ["CMD", "python", "/srv/check-http.py", "8000"]
+
+  core-worker:
+    image: weconnect-core:dev
+    pull_policy: never
+    init: true
+    command: ["uvicorn", "app.workers.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8001"]
+    environment: *core-environment
+    depends_on:
+      core-api: { condition: service_healthy }
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    networks: [edge, core-data, events, mail]
+    healthcheck:
+      <<: *python-health
+      test: ["CMD", "python", "/srv/check-http.py", "8001"]
+
+  protocol-gateway:
+    image: weconnect-gateway:dev
+    build:
+      context: .
+      dockerfile: infrastructure/Dockerfile.python
+      target: gateway
+    init: true
+    command: ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Exécuter scripts/Initialize-Dev.ps1}
+    depends_on:
+      redis: { condition: service_healthy }
+    networks: [edge, events, devices]
+    healthcheck:
+      <<: *python-health
+      test: ["CMD", "python", "/srv/check-http.py", "8000"]
+
+  postgres:
+    image: postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-weconnect}
+      POSTGRES_USER: ${POSTGRES_USER:-weconnect}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Exécuter scripts/Initialize-Dev.ps1}
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks: [core-data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 10s
+
+  redis:
+    image: redis:8.8.0-alpine@sha256:9d317178eceac8454a2284a9e6df2466b93c745529947f0cd42a0fa9609d7005
+    command: ["sh", "-ec", 'exec docker-entrypoint.sh redis-server --appendonly yes --requirepass "$$REDIS_PASSWORD"']
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?Exécuter scripts/Initialize-Dev.ps1}
+    volumes:
+      - redis-data:/data
+    networks: [events]
+    healthcheck:
+      test: ["CMD-SHELL", 'test "$(REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping)" = PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mosquitto:
+    image: eclipse-mosquitto:2.0.22@sha256:81a6193ae693942a3231cd3ac52875b02b7e3a19da671b2fb4b55cc874c5b279
+    entrypoint: ["/bin/sh", "/mosquitto/config/start.sh"]
+    environment:
+      MOSQUITTO_PASSWORD: ${MOSQUITTO_PASSWORD:?Exécuter scripts/Initialize-Dev.ps1}
+    ports:
+      - "127.0.0.1:${WE_CONNECT_MQTT_PORT:-11883}:1883"
+    volumes:
+      - ./infrastructure/mosquitto:/mosquitto/config:ro
+      - mqtt-data:/mosquitto/data
+    tmpfs:
+      - /run/weconnect
+    networks: [devices]
+    healthcheck:
+      test: ["CMD-SHELL", 'mosquitto_pub -V mqttv5 -h 127.0.0.1 -u weconnect-dev -P "$$MOSQUITTO_PASSWORD" -q 1 -t weconnect/health/check -n']
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  mailpit:
+    image: axllent/mailpit:v1.29.6@sha256:0b5c5f7ffd3c93474baa7fd3869c1462e5a3d03256ed0933dfc0e7d81d794036
+    profiles: [dev]
+    environment:
+      MP_DATABASE: /data/mailpit.db
+    ports:
+      - "127.0.0.1:${WE_CONNECT_MAILPIT_PORT:-18025}:8025"
+    volumes:
+      - mailpit-data:/data
+    networks: [mail]
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+networks:
+  edge:
+  core-data:
+    internal: true
+  events:
+    internal: true
+  devices:
+  mail:
+
+volumes:
+  postgres-data:
+  redis-data:
+  mqtt-data:
+  mailpit-data:
