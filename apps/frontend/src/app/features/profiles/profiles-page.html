@@ -1,0 +1,124 @@
+<div class="content-shell">
+  <header class="page-header">
+    <div><h1>Profils d’équipements</h1><p>Définissez les mesures et les commandes réutilisables.</p></div>
+    <button pButton type="button" (click)="showEditor({ mode: 'create' })" [disabled]="!!editor()">
+      <i class="pi pi-plus" pButtonIcon aria-hidden="true"></i><span pButtonLabel>Créer un profil</span>
+    </button>
+  </header>
+
+  @if (success()) { <p class="feedback success" role="status">{{ success() }}</p> }
+  @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
+
+  @if (editor(); as edit) {
+    @for (selection of [edit]; track selection) {
+      <wc-profile-editor [selection]="selection" (saved)="revisionSaved($event)" (cancelled)="editor.set(null)" />
+    }
+  }
+
+  @if (archiveTarget(); as archiveItem) {
+    <section class="form-card section-space" aria-labelledby="confirm-archive">
+      <h2 id="confirm-archive">Archiver {{ archiveItem.name }} · version {{ archiveItem.version }} ?</h2>
+      <p class="muted my-2">La version reste dans l’historique du catalogue.</p>
+      <div class="form-actions">
+        <button pButton type="button" severity="danger" [loading]="archiving()" (click)="archive()">Archiver cette version</button>
+        <button pButton type="button" severity="secondary" [outlined]="true" (click)="archiveTarget.set(null)" [disabled]="archiving()">Annuler</button>
+      </div>
+    </section>
+  }
+
+  <section class="form-card section-space" aria-label="Catalogue des profils" [attr.aria-busy]="loading()">
+    <form [formGroup]="filters" class="search-row" (ngSubmit)="load(0)">
+      <label class="field">Rechercher un profil <input type="search" formControlName="query" maxlength="120" placeholder="Nom du profil"></label>
+      <label class="check-field"><input type="checkbox" formControlName="archived"> Inclure les versions archivées</label>
+      <button pButton type="submit" severity="secondary" [outlined]="true" [loading]="loading()">Rechercher</button>
+    </form>
+
+    @if (displayedProfiles().length) {
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th scope="col">Profil</th><th scope="col">Version</th><th scope="col">Visibilité</th><th scope="col">Capacités</th><th scope="col">Action</th></tr></thead>
+          <tbody>
+            @for (profile of displayedProfiles(); track profile.id) {
+              <tr>
+                <th scope="row">{{ profile.name }}</th>
+                <td>v{{ profile.version }} @if (profile.archived_at) { <p-tag severity="secondary" value="Archivée" /> }</td>
+                <td>{{ profile.visibility === 'PUBLIC' ? 'Public' : 'Privé' }}</td>
+                <td>{{ profile.telemetry.length }} mesures · {{ profile.commands.length }} commandes</td>
+                <td>
+                  <button pButton type="button" severity="secondary" [text]="true" (click)="selected.set(profile)"
+                          [attr.aria-label]="'Voir ' + profile.name + ' version ' + profile.version">Détails</button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (!loading() && !error()) {
+      <p class="empty-state">Aucun profil ne correspond à cette recherche.</p>
+    }
+
+    @if (page() > 0 || hasNext()) {
+      <div class="form-actions pagination" aria-label="Pagination des profils">
+        <button pButton type="button" severity="secondary" [text]="true"
+                (click)="load(page() - 1)" [disabled]="loading() || page() === 0">Précédent</button>
+        <span>Page {{ page() + 1 }}</span>
+        <button pButton type="button" severity="secondary" [text]="true"
+                (click)="load(page() + 1)" [disabled]="loading() || !hasNext()">Suivant</button>
+      </div>
+    }
+  </section>
+
+  @if (selected(); as profile) {
+    <section class="form-card" aria-labelledby="profile-details">
+      <div class="subheading">
+        <div>
+          <h2 id="profile-details">{{ profile.name }} · v{{ profile.version }}</h2>
+          @if (profile.description) { <p class="muted">{{ profile.description }}</p> }
+        </div>
+        <button pButton type="button" severity="secondary" [text]="true" (click)="selected.set(null)">Fermer les détails</button>
+      </div>
+
+      <div class="profile-capabilities">
+        <div>
+          <h3>Mesures</h3>
+          <ul>
+            @for (measure of profile.telemetry; track measure.key) {
+              <li>
+                <strong>{{ measure.label }}</strong> <code>{{ measure.key }}</code>
+                <small>{{ measure.data_type }}{{ measure.unit ? ' · ' + measure.unit : '' }}</small>
+                @if (measure.constraints.minimum != null || measure.constraints.maximum != null) {
+                  <small>Bornes {{ measure.constraints.minimum ?? '—' }} à {{ measure.constraints.maximum ?? '—' }}</small>
+                }
+                @if (measure.constraints.choices?.length) { <small>{{ measure.constraints.choices?.join(', ') }}</small> }
+              </li>
+            } @empty { <li class="muted">Aucune mesure définie.</li> }
+          </ul>
+        </div>
+        <div>
+          <h3>Commandes</h3>
+          <ul>
+            @for (command of profile.commands; track command.key) {
+              <li>
+                <strong>{{ command.label }}</strong> <code>{{ command.key }}</code>
+                @if (command.description) { <small>{{ command.description }}</small> }
+                @for (parameter of command.parameters; track parameter.key) {
+                  <small>{{ parameter.label }} · {{ parameter.data_type }} · {{ parameter.required ? 'obligatoire' : 'facultatif' }}</small>
+                } @empty { <small>Aucun paramètre</small> }
+              </li>
+            } @empty { <li class="muted">Aucune commande définie.</li> }
+          </ul>
+        </div>
+      </div>
+      @if (canEdit(profile)) {
+        <div class="form-actions">
+          <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="!!editor()"
+                  (click)="showEditor({ mode: 'metadata', profile })">Modifier les informations</button>
+          <button pButton type="button" [disabled]="!!editor()"
+                  (click)="showEditor({ mode: 'version', profile })">Créer une version</button>
+          <button pButton type="button" severity="danger" [text]="true" [disabled]="!!editor()"
+                  (click)="archiveTarget.set(profile)">Archiver</button>
+        </div>
+      }
+    </section>
+  }
+</div>

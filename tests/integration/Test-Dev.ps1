@@ -24,6 +24,28 @@ try {
     $schema = Invoke-RestMethod -Uri "http://$web/api/v1/openapi.json" -TimeoutSec 8
     if (!$schema.paths.'/health/ready') { throw 'OpenAPI readiness contract is missing.' }
 
+    if (!$schema.paths.'/api/v1/auth/login'.post -or !$schema.paths.'/api/v1/users'.get -or
+        !$schema.paths.'/api/v1/device-profiles'.get) {
+        throw 'Identity and profile API contracts are missing.'
+    }
+
+    function Assert-HttpStatus($method, $path, $expected) {
+        try {
+            $response = Invoke-WebRequest -Method $method -Uri "http://$web$path" -UseBasicParsing -TimeoutSec 8
+            $actual = [int]$response.StatusCode
+        } catch {
+            if ($null -eq $_.Exception.Response) { throw }
+            $actual = [int]$_.Exception.Response.StatusCode
+        }
+        if ($actual -ne $expected) { throw "Expected HTTP $expected for $method $path, got $actual." }
+        Write-Host "$method $path => HTTP $actual"
+    }
+
+    Assert-HttpStatus GET '/connexion' 200
+    Assert-HttpStatus GET '/api/v1/users' 401
+    Assert-HttpStatus GET '/api/v1/device-profiles' 401
+    Assert-HttpStatus POST '/api/v1/auth/refresh' 403
+
     docker compose --profile dev exec -T core-api alembic current --check-heads
     if ($LASTEXITCODE) { throw 'Database is behind the current migration.' }
 

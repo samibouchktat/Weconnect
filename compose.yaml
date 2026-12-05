@@ -39,7 +39,12 @@ services:
       target: core
     init: true
     command: ["sh", "-ec", "alembic upgrade head && exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000"]
-    environment: *core-environment
+    environment:
+      <<: *core-environment
+      JWT_SECRET: ${JWT_SECRET:?Exécuter scripts/Initialize-Dev.ps1}
+      APP_ORIGIN: ${WE_CONNECT_APP_ORIGIN:-http://127.0.0.1:${WE_CONNECT_WEB_PORT:-18080}}
+      DEV_FRONTEND_ORIGIN: ${WE_CONNECT_DEV_FRONTEND_ORIGIN:-http://127.0.0.1:4200}
+      SESSION_COOKIE_SECURE: ${WE_CONNECT_SESSION_COOKIE_SECURE:-false}
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

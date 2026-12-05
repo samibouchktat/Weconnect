@@ -1,0 +1,79 @@
+<div class="content-shell">
+  <header class="page-header">
+    <div><h1>Comptes clients</h1><p>Gérez les accès des clients à WEConnect.</p></div>
+    <button pButton type="button" (click)="open('create')" [disabled]="saving()">
+      <i class="pi pi-plus" pButtonIcon aria-hidden="true"></i><span pButtonLabel>Créer un client</span>
+    </button>
+  </header>
+
+  @if (success()) { <p class="feedback success" role="status">{{ success() }}</p> }
+
+  @if (editor(); as item) {
+    <section class="form-card section-space" aria-labelledby="client-editor-title">
+      <h2 id="client-editor-title">{{ item === 'create' ? 'Nouveau compte client' : 'Modifier le compte' }}</h2>
+      <form [formGroup]="form" (ngSubmit)="save()" class="field-stack">
+        <div class="form-grid">
+          <label class="field">Prénom <input formControlName="first_name" required></label>
+          <label class="field">Nom <input formControlName="last_name" required></label>
+          <label class="field">Adresse e-mail <input type="email" formControlName="email" required></label>
+          @if (item === 'create') {
+            <label class="field">Mot de passe initial
+              <input type="password" formControlName="password" autocomplete="new-password" minlength="12" maxlength="128" required>
+            </label>
+          } @else {
+            <label class="field">Statut
+              <select formControlName="status"><option value="ACTIVE">Actif</option><option value="SUSPENDED">Suspendu</option></select>
+            </label>
+          }
+        </div>
+        @if (item !== 'create') { <p class="muted">Suspendre le compte révoque ses sessions.</p> }
+        @if (editError()) { <p class="feedback error" role="alert">{{ editError() }}</p> }
+        <div class="form-actions">
+          <button pButton type="submit" [loading]="saving()">Enregistrer</button>
+          <button pButton type="button" severity="secondary" [outlined]="true" (click)="open(null)" [disabled]="saving()">Annuler</button>
+        </div>
+      </form>
+    </section>
+  }
+
+  <section class="form-card" aria-label="Liste des comptes clients" [attr.aria-busy]="loading()">
+    <form class="search-row" (submit)="$event.preventDefault(); load(0)">
+      <label class="field">Rechercher un client <input type="search" [formControl]="query" placeholder="Nom ou e-mail" maxlength="100"></label>
+      <button pButton type="submit" severity="secondary" [outlined]="true" [loading]="loading()">Rechercher</button>
+    </form>
+    @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
+    @if (displayedClients().length) {
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th scope="col">Nom</th><th scope="col">Adresse e-mail</th><th scope="col">Statut</th><th scope="col">Action</th></tr></thead>
+          <tbody>
+            @for (client of displayedClients(); track client.id) {
+              <tr>
+                <th scope="row">{{ client.first_name }} {{ client.last_name }}</th>
+                <td>{{ client.email }}</td>
+                <td><p-tag [severity]="client.status === 'ACTIVE' ? 'success' : 'warn'" [value]="client.status === 'ACTIVE' ? 'Actif' : 'Suspendu'" /></td>
+                <td>
+                  <button pButton type="button" severity="secondary" [text]="true"
+                          [attr.aria-label]="'Modifier le compte de ' + client.email" (click)="open(client)" [disabled]="saving()">
+                    Modifier
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (!loading() && !error()) {
+      <p class="empty-state">Aucun compte client trouvé.</p>
+    }
+    @if (page() > 0 || hasNext()) {
+      <div class="form-actions pagination" aria-label="Pagination des comptes">
+        <button pButton type="button" severity="secondary" [text]="true"
+                (click)="load(page() - 1)" [disabled]="loading() || page() === 0">Précédent</button>
+        <span>Page {{ page() + 1 }}</span>
+        <button pButton type="button" severity="secondary" [text]="true"
+                (click)="load(page() + 1)" [disabled]="loading() || !hasNext()">Suivant</button>
+      </div>
+    }
+  </section>
+</div>

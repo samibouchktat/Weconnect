@@ -11,6 +11,26 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+        env:
+          POSTGRES_USER: weconnect_ci
+          POSTGRES_PASSWORD: disposable_ci_database
+          POSTGRES_DB: weconnect_ci
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U weconnect_ci -d weconnect_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      POSTGRES_HOST: 127.0.0.1
+      POSTGRES_USER: weconnect_ci
+      POSTGRES_DB: weconnect_ci
+      POSTGRES_PASSWORD: disposable_ci_database
+      REDIS_PASSWORD: unused_by_alembic
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v7
@@ -19,7 +39,18 @@ jobs:
       - run: uv python install 3.12
       - run: uv sync --locked
       - run: uv run --locked ruff check .
+      - name: Verify migrations and model synchronization
+        env:
+          POSTGRES_PORT: ${{ job.services.postgres.ports['5432'] }}
+        run: |
+          uv run --locked --directory apps/core-api alembic upgrade 0001_foundation
+          uv run --locked --directory apps/core-api alembic upgrade head
+          uv run --locked --directory apps/core-api alembic check
+          uv run --locked --directory apps/core-api alembic downgrade 0001_foundation
+          uv run --locked --directory apps/core-api alembic upgrade head
       - run: uv run --locked --directory apps/core-api python -m pytest -q
+        env:
+          WE_CONNECT_TEST_DATABASE_URL: postgresql+asyncpg://weconnect_ci:disposable_ci_database@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/weconnect_ci
       - run: uv run --locked --directory apps/protocol-gateway python -m pytest -q
 
   frontend:

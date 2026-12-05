@@ -1,6 +1,6 @@
 # WEConnect
 
-WEConnect est une plateforme IoT à architecture hybride. Le Sprint 0 fournit l’environnement de développement, une console de disponibilité, un Core modulaire FastAPI avec son Worker, une Gateway indépendante et le contrat d’extension des protocoles.
+WEConnect est une plateforme IoT à architecture hybride. Le socle fournit un Core FastAPI avec son Worker, une Gateway indépendante et une console de disponibilité. Le Sprint 1 ajoute les comptes ADMIN/CLIENT, les sessions révocables et le catalogue de profils versionnés.
 
 ## Démarrer sous Windows
 
@@ -32,7 +32,36 @@ docker compose --profile dev ps
 .\tests\integration\Test-Dev.ps1
 ```
 
-Les trois secrets générés sont différents, propres à l’environnement local et conservés dans `.env`, ignoré par Git et exclu du contexte de build. Préserver ce fichier entre deux démarrages. Modifier le mot de passe PostgreSQL dans `.env` après l’initialisation du volume exige de mettre aussi le rôle PostgreSQL à jour. Mosquitto crée son fichier de mots de passe hachés en mémoire au démarrage. Le compte technique est limité à la publication sur le topic de la sonde. Réserver les accès sans TLS à cette configuration locale.
+Les secrets générés sont différents, propres à l’environnement local et conservés dans `.env`, ignoré par Git et exclu du contexte de build. Préserver ce fichier entre deux démarrages. Modifier le mot de passe PostgreSQL dans `.env` après l’initialisation du volume exige de mettre aussi le rôle PostgreSQL à jour. Mosquitto crée son fichier de mots de passe hachés en mémoire au démarrage. Le compte technique est limité à la publication sur le topic de la sonde. Réserver les accès sans TLS à cette configuration locale.
+
+## Accéder au Sprint 1
+
+Relancer `Start-Dev.ps1` depuis la branche du Sprint 1. Le script ajoute la clé de signature JWT si un `.env` du Sprint 0 existe déjà et conserve les mots de passe PostgreSQL, Redis et Mosquitto. Le Core applique `0002_identity_profiles` à son démarrage.
+
+Créer le premier administrateur depuis un terminal interactif en remplaçant l’adresse et les noms d’exemple.
+
+```powershell
+docker compose exec core-api python -m app.modules.auth.bootstrap --email admin@example.org --first-name Admin --last-name WEConnect
+```
+
+La commande demande deux fois un mot de passe masqué et laisse le compte existant en place si elle est relancée. Ouvrir ensuite la [page de connexion](http://127.0.0.1:18080/connexion). L’administrateur crée et recherche les comptes CLIENT, modifie leurs coordonnées ou leur statut et maintient le catalogue public. Un client voit le catalogue public et ses propres profils privés.
+
+Les utilisateurs modifient leurs coordonnées et leur mot de passe dans **Mon compte**. Changer d’adresse e-mail exige le mot de passe actuel. Un changement d’identifiant ou de mot de passe ainsi qu’une suspension révoquent toutes les sessions du compte. Le lien de déconnexion révoque la session utilisée.
+
+Le JWT d’accès est conservé en mémoire dans Angular et expire au bout de 15 minutes. Le cookie HttpOnly et SameSite strict porte un jeton de renouvellement opaque dont seul le condensat est conservé en base. La rotation conserve une échéance absolue de sept jours et un rejeu révoque la famille de sessions. Le serveur vérifie le compte et l’état de la session sur chaque route protégée. Les appels à `/auth/login`, `/auth/refresh` et `/auth/logout` utilisent l’en-tête `Origin` correspondant à l’origine de la console. L’origine de développement Angular par défaut est `http://127.0.0.1:4200`.
+
+La configuration HTTP locale permet un cookie sans attribut Secure sur `127.0.0.1`. Pour servir l’API via une terminaison TLS, définir `WE_CONNECT_APP_ORIGIN` sur l’origine HTTPS et `WE_CONNECT_SESSION_COOKIE_SECURE=true`. Les clés locales demeurent dans `.env`. Les mots de passe utilisateurs sont stockés sous forme Argon2id.
+
+### Contrats du Sprint 1
+
+| Fonction | Routes sous `/api/v1` |
+|---|---|
+| Session | `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout` |
+| Compte personnel | `GET/PATCH /auth/me`, `POST /auth/change-password` |
+| Comptes clients (ADMIN) | `GET/POST /users`, `PATCH /users/{id}` |
+| Catalogue | `GET/POST /device-profiles`, `GET/PATCH/DELETE /device-profiles/{id}`, `POST /device-profiles/{id}/versions` |
+
+Le changement du nom ou de la description se fait sur la version consultée. Toute modification des mesures, contraintes ou commandes crée une nouvelle version depuis la révision la plus récente. L’archivage conserve la version et ses définitions. Les données privées d’un autre client répondent `404`.
 
 ## Vérifier le code
 
@@ -46,7 +75,7 @@ uv run --locked --directory apps/protocol-gateway python -m pytest -q
 uv run --locked --directory apps/core-api alembic upgrade head --sql
 ```
 
-Le Core applique la migration au démarrage Docker. Le SQL généré localement initialise la révision `0001_foundation` dans la table Alembic. Les migrations métier seront ajoutées avec leurs lots.
+Le Core applique les migrations au démarrage Docker. La révision `0001_foundation` précède la révision `0002_identity_profiles`. Les tests d’identité peuvent utiliser PostgreSQL en renseignant `WE_CONNECT_TEST_DATABASE_URL` vers une base de test. Chaque test PostgreSQL crée un schéma isolé. Les scénarios concurrents sont exécutés avec PostgreSQL.
 
 Pour le frontend, utiliser Node.js 22.16.0 et npm 11.10.0, puis exécuter les commandes suivantes.
 
@@ -64,6 +93,6 @@ Pour éditer l’interface avec rechargement automatique, exécuter `npm start` 
 - **Core API et Core Worker** partagent le même code et la même image. Le Worker a son propre processus et ses sondes. PostgreSQL est accessible uniquement depuis le réseau Core. Les deux processus vérifient SQL et Redis avant de répondre `200` à la sonde de disponibilité.
 - **Gateway** possède sa propre image et accède à Redis. Le SDK définit les enveloppes, le cycle de vie d’un adaptateur et la publication vers Redis Streams. Seuls les adaptateurs installés dans son environnement Python peuvent être découverts via `weconnect.protocols`. Le déploiement Sprint 0 démarre avec un registre vide.
 - **Console Angular** interroge les trois sondes via Nginx et affiche les dépendances confirmées par chaque service. Elle distingue une réponse `503` d’une sonde injoignable.
-- **Mosquitto et Mailpit** sont des services d’infrastructure de développement. Les adaptateurs MQTT et HTTP, l’identité, les profils et les consommateurs métier arrivent dans leurs lots dédiés.
+- **Mosquitto et Mailpit** sont des services d’infrastructure de développement. Les adaptateurs MQTT et HTTP et les consommateurs métier arrivent dans leurs lots dédiés.
 
-Le référentiel et les diagrammes initiaux sont conservés dans le dépôt. Consulter le [journal du Sprint 0](docs/PROGRESS.md) pour les résultats de la session et les vérifications restantes.
+Le référentiel et les diagrammes initiaux sont conservés dans le dépôt. Consulter le [journal du Sprint 0](docs/PROGRESS.md) pour les étapes et les résultats de vérification.
