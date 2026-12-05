@@ -69,3 +69,38 @@ Set-Location 'C:\Users\Utilisateur\Desktop\Weconnect'
 ### Prochain jalon
 
 Revue architecturale du Sprint 0. Le point de vigilance restant concerne les alertes npm de l’outillage de build. Après validation, le lot identité/RBAC introduira les comptes ADMIN et CLIENT, Argon2id, les sessions révocables, l’isolation des ressources et les profils versionnés.
+
+## 5 décembre 2026 · Sprint 1 — Identité, accès et profils
+
+Branche `feature/sprint-1-identity-access` créée depuis `80acf45`, commit visé par le tag annoté `v0.1.0`.
+
+### Réalisations du Sprint 1
+
+- Modules Core `auth`, `users` et `device_profiles`. Connexion, déconnexion, JWT d’accès, refresh HttpOnly rotatif, Argon2id, contrôle d’origine, plafonnement des tentatives via Redis et révocation dès le prochain accès API. L’administration crée uniquement des comptes CLIENT. L’amorçage du premier ADMIN se fait dans un terminal interactif.
+- Gestion du profil personnel, des coordonnées et du mot de passe. Suspension et changements sensibles révoquent toutes les sessions du compte. Un rejeu de refresh révoque sa famille. Le JWT conserve une durée de 15 minutes et la famille une échéance absolue de sept jours.
+- Catalogue public ADMIN et profils privés isolés par propriétaire. Les mesures et commandes sont typées et leurs contraintes sont validées. Les définitions sont immuables par version. Une nouvelle version reçoit ses propres identifiants et l’archivage conserve ses données. Les routes ajoutées figurent dans OpenAPI.
+- Navigation et écrans Angular pour la connexion, les espaces ADMIN et CLIENT, les comptes clients, le profil personnel et le catalogue. Les formulaires utilisent les vrais endpoints.
+- Migration réversible `0002_identity_profiles`, préservation des volumes du Sprint 0 et ajout local de `JWT_SECRET`. Le lancement Compose vérifie aussi les refus HTTP sur les routes privées et le rafraîchissement sans origine.
+- CI enrichie d’un PostgreSQL de test jetable pour contrôler la montée, le retour arrière et la cohérence Alembic. Cas concurrents des sessions et des versions testés avec PostgreSQL.
+
+### Vérifications du Sprint 1
+
+| Vérification | Commande ou méthode | Résultat |
+|---|---|---|
+| Branche et tag | `git branch --show-current`, `git rev-parse --short HEAD`, `git rev-parse --short 'v0.1.0^{}'` | Branche Sprint 1, base `80acf45`. |
+| Dépendances | `uv sync` puis exécutions avec `--locked` | Argon2-cffi 25.1.0, PyJWT 2.15.1, email-validator 2.4.0 et aiosqlite 0.22.1 pour les tests, verrouillés dans `uv.lock`. |
+| Tests locaux et lint | `uv run --locked ruff check .`, `uv run --locked ruff format --check .`, Pytest depuis Core et Gateway | Lint et format valides. **29 réussites** et **2 scénarios PostgreSQL ignorés** sur SQLite. Gateway **9 réussites**. |
+| Build frontend | `npm run build` depuis `apps/frontend` | Production compilée. Bundle initial de **465,13 kB**. |
+| PostgreSQL isolé | Alembic et Pytest Core sur PostgreSQL **17.10**, avec `WE_CONNECT_TEST_DATABASE_URL` | **31 réussites**, dont les deux scénarios concurrents. `upgrade 0001_foundation`, `upgrade head`, `check`, `downgrade 0001_foundation`, nouvelle montée et confirmation de la révision de tête valides. Le premier amorçage ADMIN réussit, le second réutilise le compte existant. |
+| Alembic hors ligne | `alembic upgrade head --sql`, `alembic downgrade 0002_identity_profiles:0001_foundation --sql` | SQL PostgreSQL généré, avec JSONB et index unique de session active. |
+| Parcours navigateur isolé | Chromium et Playwright, build Angular et API Core, SQLite jetable et double du limiteur Redis | Connexions ADMIN et CLIENT, création d’un client, profil public avec mesure et paramètre typés, création d’une version, redirection depuis l’administration, création et archivage d’un profil privé et contrôle à 375 px réussis. |
+| Configuration Nginx et CI | `nginx -t` (1.30.2) et `actionlint` (1.7.11) | La configuration Nginx et le workflow sont valides. GitHub Actions n’a pas exécuté ce workflow pendant la session. |
+| Docker Compose | `.\scripts\Initialize-Dev.ps1`, `docker compose --profile dev config --quiet`, `docker compose --profile dev build` | La configuration valide les huit services. Le terminal Codex ne peut pas accéder directement à Docker Desktop. |
+| Déploiement Docker du Sprint 1 | `Start-Dev.ps1` depuis Windows PowerShell, sortie fournie par l’utilisateur | Les trois images ont été construites en **22,8 s**. Les huit conteneurs sont `healthy`. Alembic confirme `0002_identity_profiles (head)`. La recette a vérifié le refus des connexions MQTT anonymes, la publication authentifiée et le SMTP de Mailpit. |
+| Contrôle HTTP de la pile déployée | `Invoke-WebRequest`, `Invoke-RestMethod` sur `127.0.0.1` | Core **0.2.0**, OpenAPI à jour, trois sondes et page de connexion en **200**, comptes et profils sans jeton en **401**. Renouvellement sans origine en **403**, avec origine autorisée et sans cookie en **401**. Mailpit disponible en HTTP. |
+
+### URL et périmètre suivant
+
+- Connexion sur http://127.0.0.1:18080/connexion. Pour un environnement sans compte ADMIN, la commande interactive d’amorçage est documentée dans `README.md`.
+- Contrat OpenAPI sur http://127.0.0.1:18080/api/v1/openapi.json.
+- Les lots suivants prendront en charge les équipements, les clés d’appareil, les adaptateurs MQTT/HTTP et la télémétrie. L’expiration et la suppression planifiée des anciens enregistrements de refresh sont distinctes. L’expiration est appliquée côté serveur à chaque vérification, et le nettoyage périodique reste à planifier.

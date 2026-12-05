@@ -15,6 +15,9 @@ runtime = [
 core = [
     { include-group = "runtime" },
     "alembic>=1.18,<2",
+    "argon2-cffi>=25.1,<26",
+    "pyjwt>=2.10,<3",
+    "email-validator>=2.2,<3",
     "asyncpg>=0.31,<1",
     "sqlalchemy[asyncio]>=2.0.46,<2.1",
 ]
@@ -25,6 +28,7 @@ gateway = [
 dev = [
     { include-group = "core" },
     { include-group = "gateway" },
+    "aiosqlite>=0.21,<1",
     "httpx2>=2.18,<3",
     "pytest>=9,<10",
     "ruff>=0.12,<1",

@@ -1,0 +1,110 @@
+<section class="form-card section-space" aria-labelledby="profile-editor-title">
+  <h2 id="profile-editor-title">
+    @switch (selection().mode) {
+      @case ('create') { Créer un profil }
+      @case ('metadata') { Modifier le nom et la description }
+      @case ('version') { Créer une nouvelle version }
+    }
+  </h2>
+
+  <form class="field-stack" [formGroup]="form" (ngSubmit)="save()">
+    <label class="field">Nom du profil <input formControlName="name" maxlength="120" required></label>
+    <label class="field">Description <textarea formControlName="description" rows="2" maxlength="2000"></textarea></label>
+
+    @if (selection().mode !== 'metadata') {
+      <div class="definition-section" formArrayName="telemetry">
+        <div class="subheading">
+          <h3>Mesures de télémétrie</h3>
+          <button pButton type="button" severity="secondary" [outlined]="true" (click)="addTelemetry()"
+                  [disabled]="saving() || form.controls.telemetry.length >= 40">
+            <i class="pi pi-plus" pButtonIcon aria-hidden="true"></i><span pButtonLabel>Ajouter une mesure</span>
+          </button>
+        </div>
+        @for (definition of form.controls.telemetry.controls; track definition; let index = $index) {
+          <div class="definition-panel">
+            <ng-container [ngTemplateOutlet]="valueFields"
+                          [ngTemplateOutletContext]="{ $implicit: definition, kind: 'telemetry' }" />
+            <button pButton type="button" severity="danger" [text]="true" (click)="form.controls.telemetry.removeAt(index)"
+                    [disabled]="saving()">Retirer cette mesure</button>
+          </div>
+        }
+      </div>
+
+      <div class="definition-section" formArrayName="commands">
+        <div class="subheading">
+          <h3>Commandes</h3>
+          <button pButton type="button" severity="secondary" [outlined]="true" (click)="addCommand()"
+                  [disabled]="saving() || form.controls.commands.length >= 30">
+            <i class="pi pi-plus" pButtonIcon aria-hidden="true"></i><span pButtonLabel>Ajouter une commande</span>
+          </button>
+        </div>
+        @for (command of form.controls.commands.controls; track command; let index = $index) {
+          <div class="definition-panel field-stack" [formGroupName]="index">
+            <div class="form-grid">
+              <label class="field">Clé de commande <input formControlName="key" required placeholder="set_power"></label>
+              <label class="field">Libellé de commande <input formControlName="label" required></label>
+            </div>
+            <label class="field">Description de commande <input formControlName="description" maxlength="1000"></label>
+            <div formArrayName="parameters" class="field-stack">
+              @for (parameter of command.controls.parameters.controls; track parameter; let parameterIndex = $index) {
+                <div class="definition-panel">
+                  <ng-container [ngTemplateOutlet]="valueFields"
+                                [ngTemplateOutletContext]="{ $implicit: parameter, kind: 'parameter' }" />
+                  <button pButton type="button" severity="danger" [text]="true"
+                          (click)="command.controls.parameters.removeAt(parameterIndex)" [disabled]="saving()">
+                    Retirer ce paramètre
+                  </button>
+                </div>
+              }
+            </div>
+            <div class="form-actions">
+              <button pButton type="button" severity="secondary" [outlined]="true"
+                      (click)="addParameter(index)" [disabled]="saving() || command.controls.parameters.length >= 20">
+                Ajouter un paramètre
+              </button>
+              <button pButton type="button" severity="danger" [text]="true"
+                      (click)="form.controls.commands.removeAt(index)" [disabled]="saving()">Retirer cette commande</button>
+            </div>
+          </div>
+        }
+      </div>
+    }
+
+    @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
+    <div class="form-actions">
+      <button pButton type="submit" [loading]="saving()">Enregistrer</button>
+      <button pButton type="button" severity="secondary" [outlined]="true" (click)="cancelled.emit()" [disabled]="saving()">
+        Annuler
+      </button>
+    </div>
+  </form>
+</section>
+
+<ng-template #valueFields let-control let-kind="kind">
+  <fieldset [formGroup]="control" class="form-grid">
+    <label class="field">{{ kind === 'telemetry' ? 'Clé de mesure' : 'Clé du paramètre' }}
+      <input formControlName="key" required placeholder="temperature">
+    </label>
+    <label class="field">{{ kind === 'telemetry' ? 'Libellé de mesure' : 'Libellé du paramètre' }}
+      <input formControlName="label" required>
+    </label>
+    <label class="field">Type de donnée
+      <select formControlName="data_type" [attr.aria-label]="kind === 'telemetry' ? 'Type de la mesure' : 'Type du paramètre'">
+        @for (type of types; track type) { <option [value]="type">{{ type }}</option> }
+      </select>
+    </label>
+    @if (kind === 'telemetry') {
+      <label class="field">Unité <input formControlName="unit" maxlength="30" placeholder="°C"></label>
+    } @else {
+      <label class="check-field"><input type="checkbox" formControlName="required"> Paramètre obligatoire</label>
+    }
+    @if (control.controls.data_type.value === 'NUMBER' || control.controls.data_type.value === 'INTEGER') {
+      <label class="field">Minimum <input type="number" formControlName="minimum"></label>
+      <label class="field">Maximum <input type="number" formControlName="maximum"></label>
+    } @else if (control.controls.data_type.value === 'STRING') {
+      <label class="field">Longueur minimale <input type="number" min="0" max="1024" formControlName="min_length"></label>
+      <label class="field">Longueur maximale <input type="number" min="0" max="1024" formControlName="max_length"></label>
+      <label class="field">Choix autorisés, un par ligne <textarea formControlName="choices" rows="2"></textarea></label>
+    }
+  </fieldset>
+</ng-template>

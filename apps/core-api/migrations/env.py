@@ -5,6 +5,9 @@ from sqlalchemy import Connection
 
 from app.core.database import Base, create_engine
 from app.core.settings import Settings
+from app.modules.auth import models as auth_models  # noqa: F401 - register metadata
+from app.modules.device_profiles import models as profile_models  # noqa: F401
+from app.modules.users import models as user_models  # noqa: F401
 
 
 def migrate(connection: Connection) -> None:
