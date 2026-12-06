@@ -6,6 +6,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.session import DatabaseSession
+from app.modules.audit import record_audit
 from app.modules.auth.dependencies import AdminUser
 from app.modules.auth.security import hash_password
 from app.modules.auth.sessions import lock_user, revoke_sessions
@@ -48,6 +49,14 @@ async def create_client(payload: ClientCreate, db: DatabaseSession, _admin: Admi
     )
     db.add(user)
     try:
+        await db.flush()
+        record_audit(
+            db,
+            actor_id=_admin.id,
+            action="user.created",
+            subject="user",
+            resource_id=user.id,
+        )
         await db.commit()
     except IntegrityError:
         raise HTTPException(409, "Cette adresse e-mail est déjà utilisée.") from None
@@ -62,12 +71,20 @@ async def edit_client(
     if user is None or user.role != Role.CLIENT:
         raise HTTPException(404, "Compte client introuvable.")
     updates = payload.model_dump(exclude_unset=True)
+    status_changed = "status" in updates and updates["status"] != user.status
     if updates.get("status") == AccountStatus.SUSPENDED or (
         "email" in updates and updates["email"] != user.email
     ):
         await revoke_sessions(db, user.id)
     for field, value in updates.items():
         setattr(user, field, value)
+    if updates:
+        action = "user.updated"
+        if status_changed:
+            action = (
+                "user.suspended" if user.status == AccountStatus.SUSPENDED else "user.reactivated"
+            )
+        record_audit(db, actor_id=_admin.id, action=action, subject="user", resource_id=user.id)
     try:
         await db.commit()
     except IntegrityError:

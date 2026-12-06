@@ -1,0 +1,33 @@
+:host {
+  display: block;
+  width: min(100%, 27rem);
+}
+
+.login-card {
+  --p-button-primary-background: #0c7268;
+  --p-button-primary-border-color: #0c7268;
+  --p-button-primary-hover-background: #095e56;
+  --p-button-primary-hover-border-color: #095e56;
+  padding: clamp(1.35rem, 4vw, 2.5rem);
+}
+
+.login-card h1 { margin-bottom: .45rem; }
+
+.login-card form {
+  margin-top: 1.65rem;
+  gap: 1.15rem;
+}
+
+.login-card input { min-height: 2.9rem; }
+.login-card .feedback { margin-bottom: 0; overflow-wrap: anywhere; }
+
+.login-card button {
+  min-height: 2.9rem;
+  justify-content: center;
+  margin-top: .3rem;
+}
+
+@media (max-width: 420px) {
+  .login-card { padding: 1.2rem; }
+  .login-card form { margin-top: 1.35rem; }
+}

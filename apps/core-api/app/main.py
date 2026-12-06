@@ -8,15 +8,21 @@ from app.core.health import create_service
 from app.core.settings import Settings
 from app.modules.auth.router import router as auth_router
 from app.modules.auth.security import SecuritySettings, password_hasher
+from app.modules.device_credentials.router import router as device_access_router
 from app.modules.device_profiles.router import router as profiles_router
+from app.modules.devices.router import router as devices_router
+from app.modules.protocols.router import router as protocols_router
+from app.modules.supervision import router as supervision_router
 from app.modules.users.router import router as users_router
 
 
 def create_app(
     settings: Settings | None = None, security: SecuritySettings | None = None
 ) -> FastAPI:
-    app = create_service("core-api", settings=settings)
-    app.version = "0.2.0"
+    configuration = settings or Settings()
+    app = create_service("core-api", settings=configuration)
+    app.state.service_token = configuration.service_token
+    app.version = "0.3.0"
     app.state.security_settings = security or SecuritySettings()
     app.state.dummy_password_hash = password_hasher.hash(token_urlsafe(32))
 
@@ -29,11 +35,28 @@ def create_app(
     async def prevent_private_caching(request: Request, call_next):
         response = await call_next(request)
         if request.url.path.startswith(
-            ("/api/v1/auth", "/api/v1/users", "/api/v1/device-profiles")
+            (
+                "/api/v1/auth",
+                "/api/v1/users",
+                "/api/v1/device-profiles",
+                "/api/v1/admin",
+                "/api/v1/devices",
+                "/api/v1/protocols",
+                "/internal/",
+                "/api/v1/openapi.json",
+            )
         ):
             response.headers["Cache-Control"] = "no-store"
         return response
 
-    for router in (auth_router, users_router, profiles_router):
+    for router in (
+        auth_router,
+        users_router,
+        profiles_router,
+        supervision_router,
+        devices_router,
+        protocols_router,
+    ):
         app.include_router(router, prefix="/api/v1")
+    app.include_router(device_access_router)
     return app

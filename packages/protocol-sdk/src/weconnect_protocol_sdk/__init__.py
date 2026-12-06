@@ -18,6 +18,8 @@ class GatewayContext:
 class ProtocolAdapter(ABC):
     protocol_id: ClassVar[str]
     sdk_api_version: ClassVar[int]
+    display_name: ClassVar[str | None] = None
+    capabilities: ClassVar[tuple[str, ...]] = ()
 
     @abstractmethod
     def configuration_schema(self) -> dict[str, JsonValue]:

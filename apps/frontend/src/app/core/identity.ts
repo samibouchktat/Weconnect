@@ -87,7 +87,7 @@ export class Identity {
 }
 
 function isProtected(url: string): boolean {
-  return /^\/api\/v1\/(?:users(?:[/?]|$)|device-profiles(?:[/?]|$)|auth\/(?:me|change-password)(?:[/?]|$))/.test(url);
+  return /^\/api\/v1\/(?:admin\/(?:health|devices|protocols)(?:[/?]|$)|devices(?:[/?]|$)|protocols(?:[/?]|$)|openapi\.json(?:[/?]|$)|users(?:[/?]|$)|device-profiles(?:[/?]|$)|auth\/(?:me|change-password)(?:[/?]|$))/.test(url);
 }
 
 export const identityInterceptor: HttpInterceptorFn = (request, next) => {
@@ -127,6 +127,16 @@ export const adminOnly: CanActivateFn = () => {
   if (identity.account()) return identity.account()?.role === 'ADMIN' || router.createUrlTree(['/espace']);
   return identity.refresh().pipe(
     map(account => account?.role === 'ADMIN' ? true : router.createUrlTree([account ? '/espace' : '/connexion'])),
+    catchError(() => of(router.createUrlTree(['/connexion']))),
+  );
+};
+
+export const clientOnly: CanActivateFn = () => {
+  const identity = inject(Identity);
+  const router = inject(Router);
+  if (identity.account()) return identity.account()?.role === 'CLIENT' || router.createUrlTree(['/espace']);
+  return identity.refresh().pipe(
+    map(account => account?.role === 'CLIENT' ? true : router.createUrlTree([account ? '/espace' : '/connexion'])),
     catchError(() => of(router.createUrlTree(['/connexion']))),
   );
 };

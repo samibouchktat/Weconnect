@@ -1,0 +1,97 @@
+<div class="content-shell">
+  <header class="page-header">
+    <div><h1>Ajouter un équipement</h1><p>Associez une version de profil à un protocole de communication.</p></div>
+    <a pButton severity="secondary" [outlined]="true" routerLink="/equipements">Mes équipements</a>
+  </header>
+  <ol class="device-steps section-space" aria-label="Étapes de configuration">
+    @for (label of steps; track label; let index = $index) {
+      <li [attr.aria-current]="step() === index + 1 ? 'step' : null"
+          [class.completed]="step() > index + 1"><span>{{ index + 1 }}</span>{{ label }}</li>
+    }
+  </ol>
+
+  @if (registered(); as result) {
+    <p class="feedback success" role="status">Équipement enregistré.</p>
+    <wc-device-credential [credential]="result.credential" />
+    <a pButton [routerLink]="['/equipements', result.device.id]">Voir l’équipement</a>
+  } @else {
+    <section class="form-card field-stack" aria-labelledby="step-title">
+      <h2 id="step-title">{{ steps[step() - 1] }}</h2>
+      @switch (step()) {
+        @case (1) {
+          <div [formGroup]="form" class="field-stack">
+            <label class="field">Nom de l’équipement <input formControlName="name" maxlength="120" required></label>
+            <label class="field">Description <textarea formControlName="description" rows="3"></textarea></label>
+            <div class="form-grid">
+              <label class="field">Délai d’inactivité (secondes)
+                <input type="number" min="10" max="86400" formControlName="connection_timeout">
+              </label>
+            </div>
+            <div class="form-grid">
+              <label class="field">Latitude (facultative) <input type="number" step="any" formControlName="lat"></label>
+              <label class="field">Longitude (facultative) <input type="number" step="any" formControlName="lon"></label>
+            </div>
+          </div>
+        }
+        @case (2) {
+          <form class="search-row" (submit)="$event.preventDefault(); loadProfiles()">
+            <label class="field">Rechercher un profil <input type="search" maxlength="120" [formControl]="profileQuery"></label>
+            <button pButton type="submit" severity="secondary" [outlined]="true" [loading]="loadingChoices()">Rechercher</button>
+          </form>
+          <div class="device-options" role="group" aria-label="Versions disponibles">
+            @for (option of profiles(); track option.id) {
+              <button type="button" class="device-choice" [attr.aria-pressed]="profile()?.id === option.id"
+                      (click)="pickProfile(option)">
+                <strong>{{ option.name }} · v{{ option.version }}</strong>
+                <span>{{ option.visibility === 'PUBLIC' ? 'Public' : 'Privé' }} · {{ option.telemetry.length }} mesures · {{ option.commands.length }} commandes</span>
+              </button>
+            } @empty {
+              @if (!loadingChoices()) {
+                <p class="muted">Aucune version active ne correspond. <a class="device-link" routerLink="/profils">Ouvrir les profils</a></p>
+              }
+            }
+          </div>
+        }
+        @case (3) {
+          <div class="device-options" role="group" aria-label="Protocoles compatibles">
+            @for (item of compatible(); track item.id) {
+              <button type="button" class="device-choice" [attr.aria-pressed]="protocol()?.id === item.id"
+                      [disabled]="!item.enabled || !item.configuration_supported" (click)="pickProtocol(item)">
+                <strong>{{ item.name }}</strong>
+                <span>
+                  @if (!item.configuration_supported) { Schéma non pris en charge }
+                  @else if (!item.enabled) { Désactivé pour les nouvelles configurations }
+                  @else if (item.available) { Adaptateur disponible }
+                  @else if (item.installed === false) { Enregistrement possible · adaptateur non installé }
+                  @else { Enregistrement possible · connexion indisponible }
+                </span>
+              </button>
+            } @empty { <p class="muted">Aucun protocole ne prend en charge les capacités de ce profil.</p> }
+          </div>
+        }
+        @case (4) {
+          @if (protocol(); as transport) { <wc-protocol-configuration [protocol]="transport" [configuration]="configuration()" /> }
+        }
+        @case (5) {
+          <dl class="device-summary">
+            <div><dt>Équipement</dt><dd>{{ form.controls.name.value }}</dd></div>
+            <div><dt>Profil</dt><dd>{{ profile()?.name }} · v{{ profile()?.version }}</dd></div>
+            <div><dt>Protocole</dt><dd>{{ protocol()?.name }}</dd></div>
+          </dl>
+          <p class="muted">L’enregistrement génère un identifiant et un secret à copier une seule fois. L’équipement restera en attente de sa première communication authentifiée.</p>
+        }
+      }
+      @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
+      <div class="form-actions">
+        @if (step() > 1) {
+          <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="saving()" (click)="previous()">Précédent</button>
+        }
+        @if (step() < 5) {
+          <button pButton type="button" (click)="next()">Suivant</button>
+        } @else {
+          <button pButton type="button" [loading]="saving()" (click)="save()">Enregistrer et générer</button>
+        }
+      </div>
+    </section>
+  }
+</div>

@@ -1,6 +1,6 @@
 # WEConnect
 
-WEConnect est une plateforme IoT à architecture hybride. Le socle fournit un Core FastAPI avec son Worker, une Gateway indépendante et une console de disponibilité. Le Sprint 1 ajoute les comptes ADMIN/CLIENT, les sessions révocables et le catalogue de profils versionnés.
+WEConnect est une plateforme IoT à architecture hybride. Le socle fournit un Core FastAPI avec son Worker, une Gateway indépendante et une console de disponibilité. Le Sprint 1 ajoute les comptes ADMIN/CLIENT, les sessions révocables et le catalogue de profils versionnés. Le Sprint 2 ajoute la gestion des équipements et le catalogue des protocoles.
 
 ## Démarrer sous Windows
 
@@ -15,11 +15,9 @@ Le script crée `.env` au premier lancement, relève les ports des conteneurs ac
 
 | Accès local par défaut | Adresse |
 |---|---|
-| Console WEConnect | http://127.0.0.1:18080/etat |
-| OpenAPI du Core | http://127.0.0.1:18080/api/v1/openapi.json |
-| Sondes du Core API | http://127.0.0.1:18080/health/live et http://127.0.0.1:18080/health/ready |
-| Sondes du Core Worker | http://127.0.0.1:18080/health/worker/live et http://127.0.0.1:18080/health/worker/ready |
-| Sondes de la Gateway | http://127.0.0.1:18080/health/gateway/live et http://127.0.0.1:18080/health/gateway/ready |
+| Connexion WEConnect | http://127.0.0.1:18080/connexion |
+| Supervision technique et téléchargement OpenAPI (ADMIN) | http://127.0.0.1:18080/administration/supervision |
+| Sondes Docker internes | `/health/live` et `/health/ready` sur le port interne de chaque service |
 | Mosquitto (MQTT authentifié, sonde de développement) | mqtt://127.0.0.1:11883 |
 | Mailpit (interface dev) | http://127.0.0.1:18025 |
 | Mailpit (SMTP sur le réseau Compose) | `mailpit:1025` |
@@ -52,6 +50,8 @@ Le JWT d’accès est conservé en mémoire dans Angular et expire au bout de 15
 
 La configuration HTTP locale permet un cookie sans attribut Secure sur `127.0.0.1`. Pour servir l’API via une terminaison TLS, définir `WE_CONNECT_APP_ORIGIN` sur l’origine HTTPS et `WE_CONNECT_SESSION_COOKIE_SECURE=true`. Les clés locales demeurent dans `.env`. Les mots de passe utilisateurs sont stockés sous forme Argon2id.
 
+La page de connexion dispose de sa propre mise en page. Les administrateurs accèdent à **Supervision technique** depuis leur espace. Le Core vérifie le rôle ADMIN et la session pour l’agrégat `GET /api/v1/admin/health` et pour le téléchargement depuis `GET /api/v1/openapi.json`. Le navigateur transmet le JWT dans l’en-tête `Authorization`. Docker continue d’appeler les sondes directement dans les conteneurs.
+
 ### Contrats du Sprint 1
 
 | Fonction | Routes sous `/api/v1` |
@@ -62,6 +62,25 @@ La configuration HTTP locale permet un cookie sans attribut Secure sur `127.0.0.
 | Catalogue | `GET/POST /device-profiles`, `GET/PATCH/DELETE /device-profiles/{id}`, `POST /device-profiles/{id}/versions` |
 
 Le changement du nom ou de la description se fait sur la version consultée. Toute modification des mesures, contraintes ou commandes crée une nouvelle version depuis la révision la plus récente. L’archivage conserve la version et ses définitions. Les données privées d’un autre client répondent `404`.
+
+## Enregistrer un équipement
+
+Sur la branche `feature/sprint-2-device-management`, le Core applique la migration `0003_device_management`. L’initialiseur crée le jeton de service local lorsqu’il manque. Ce jeton protège le catalogue interne du Gateway et les demandes de configuration des équipements au Core.
+
+- **CLIENT** ouvre [Mes équipements](http://127.0.0.1:18080/equipements), choisit une version active d’un profil et un protocole compatible, puis enregistre les paramètres proposés par le formulaire. Le secret est affiché lors de la création et du renouvellement.
+- **ADMIN** ouvre [Inventaire des équipements](http://127.0.0.1:18080/administration/equipements) ou [Protocoles](http://127.0.0.1:18080/administration/protocoles). Il consulte l’état des équipements et peut synchroniser et activer les protocoles.
+- **En attente** indique qu’aucune communication authentifiée n’a été observée. MQTT et HTTP peuvent être sélectionnés pour enregistrer un équipement. La connexion exige les adaptateurs et le provisioning prévus au Sprint 3.
+
+| Fonction | Routes sous `/api/v1` |
+|---|---|
+| Gestion CLIENT | `GET/POST /devices`, `GET/PATCH/DELETE /devices/{id}`, `POST /devices/{id}/credentials/rotate` |
+| Catalogue | `GET /protocols`, `GET /protocols/{id}` |
+| Inventaire ADMIN | `GET /admin/devices` |
+| Protocoles ADMIN | `GET /admin/protocols`, `PATCH /admin/protocols/{id}/status`, `POST /admin/protocols/synchronize` |
+
+`DELETE /devices/{id}` archive l’équipement et révoque son identifiant. Les listes utilisent `q`, `status`, `protocol_id`, `include_archived`, `offset` et `limit`. L’inventaire accepte également `owner_id`. Les DTO et réponses sont accessibles depuis le téléchargement OpenAPI dans **Supervision technique**. Les routes de service restent internes.
+
+Les [instructions de recette](docs/recipes/sprint-2.md), le [modèle relationnel](docs/architecture/device-registry.md) et l’[ADR de synchronisation](docs/decisions/0002-registration-and-gateway-sync.md) décrivent les tests et les données.
 
 ## Vérifier le code
 
@@ -75,7 +94,7 @@ uv run --locked --directory apps/protocol-gateway python -m pytest -q
 uv run --locked --directory apps/core-api alembic upgrade head --sql
 ```
 
-Le Core applique les migrations au démarrage Docker. La révision `0001_foundation` précède la révision `0002_identity_profiles`. Les tests d’identité peuvent utiliser PostgreSQL en renseignant `WE_CONNECT_TEST_DATABASE_URL` vers une base de test. Chaque test PostgreSQL crée un schéma isolé. Les scénarios concurrents sont exécutés avec PostgreSQL.
+Le Core applique les migrations au démarrage Docker. La chaîne Alembic relie `0001_foundation`, `0002_identity_profiles` et `0003_device_management`. Les tests d’identité peuvent utiliser PostgreSQL en renseignant `WE_CONNECT_TEST_DATABASE_URL` vers une base de test. Chaque test PostgreSQL crée un schéma isolé. Les scénarios concurrents sont exécutés avec PostgreSQL.
 
 Pour le frontend, utiliser Node.js 22.16.0 et npm 11.10.0, puis exécuter les commandes suivantes.
 
@@ -92,7 +111,7 @@ Pour éditer l’interface avec rechargement automatique, exécuter `npm start` 
 
 - **Core API et Core Worker** partagent le même code et la même image. Le Worker a son propre processus et ses sondes. PostgreSQL est accessible uniquement depuis le réseau Core. Les deux processus vérifient SQL et Redis avant de répondre `200` à la sonde de disponibilité.
 - **Gateway** possède sa propre image et accède à Redis. Le SDK définit les enveloppes, le cycle de vie d’un adaptateur et la publication vers Redis Streams. Seuls les adaptateurs installés dans son environnement Python peuvent être découverts via `weconnect.protocols`. Le déploiement Sprint 0 démarre avec un registre vide.
-- **Console Angular** interroge les trois sondes via Nginx et affiche les dépendances confirmées par chaque service. Elle distingue une réponse `503` d’une sonde injoignable.
+- **Supervision** agrège les résultats du Core, du Worker et de la Gateway sur le réseau Docker. L’écran ADMIN distingue un service dégradé d’une sonde injoignable. Nginx ne publie pas les sondes détaillées.
 - **Mosquitto et Mailpit** sont des services d’infrastructure de développement. Les adaptateurs MQTT et HTTP et les consommateurs métier arrivent dans leurs lots dédiés.
 
-Le référentiel et les diagrammes initiaux sont conservés dans le dépôt. Consulter le [journal du Sprint 0](docs/PROGRESS.md) pour les étapes et les résultats de vérification.
+Le référentiel et les diagrammes initiaux sont conservés dans le dépôt. Consulter le [journal des sprints](docs/PROGRESS.md) pour les étapes et les résultats de vérification.

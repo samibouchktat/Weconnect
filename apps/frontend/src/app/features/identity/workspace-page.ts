@@ -22,6 +22,22 @@ import { Identity } from '../../core/identity';
               <strong>Comptes clients</strong>
               <span>Créer, rechercher et suspendre les comptes.</span>
             </a>
+            <a routerLink="/administration/supervision" class="workspace-link">
+              <span class="feature-icon pi pi-chart-line" aria-hidden="true"></span>
+              <strong>Supervision technique</strong>
+              <span>Consulter la disponibilité des services et le contrat OpenAPI.</span>
+            </a>
+            <a routerLink="/administration/equipements" class="workspace-link">
+              <span class="feature-icon pi pi-list" aria-hidden="true"></span>
+              <strong>Inventaire des équipements</strong>
+              <span>Consulter les équipements des comptes clients.</span>
+            </a>
+          } @else {
+            <a routerLink="/equipements" class="workspace-link">
+              <span class="feature-icon pi pi-list" aria-hidden="true"></span>
+              <strong>Mes équipements</strong>
+              <span>Enregistrer et configurer vos équipements IoT.</span>
+            </a>
           }
           <a routerLink="/profils" class="workspace-link">
             <span class="feature-icon pi pi-box" aria-hidden="true"></span>

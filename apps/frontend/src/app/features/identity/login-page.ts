@@ -9,28 +9,26 @@ import { Identity, errorMessage } from '../../core/identity';
 @Component({
   imports: [ReactiveFormsModule, ButtonModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
+  styleUrl: './login-page.css',
   template: `
-    <div class="content-shell">
-      <section class="form-card login-card" aria-labelledby="login-title">
-        <span class="feature-icon pi pi-lock" aria-hidden="true"></span>
-        <h1 id="login-title">Connexion</h1>
-        <p class="muted">Accédez à votre espace WEConnect.</p>
+    <section class="form-card login-card" aria-labelledby="login-title">
+      <h1 id="login-title">Connexion</h1>
+      <p class="muted">Accédez à votre espace WEConnect.</p>
 
-        <form [formGroup]="form" (ngSubmit)="submit()" class="field-stack">
-          <label class="field">Adresse e-mail
-            <input type="email" name="email" autocomplete="username" formControlName="email" required>
-          </label>
-          <label class="field">Mot de passe
-            <input type="password" name="password" autocomplete="current-password" formControlName="password" required>
-          </label>
-          @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
-          <button pButton type="submit" [loading]="loading()">
-            <i class="pi pi-sign-in" pButtonIcon aria-hidden="true"></i>
-            <span pButtonLabel>Se connecter</span>
-          </button>
-        </form>
-      </section>
-    </div>
+      <form [formGroup]="form" (ngSubmit)="submit()" class="field-stack">
+        <label class="field">Adresse e-mail
+          <input type="email" name="email" autocomplete="username" formControlName="email" required>
+        </label>
+        <label class="field">Mot de passe
+          <input type="password" name="password" autocomplete="current-password" formControlName="password" required>
+        </label>
+        @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
+        <button pButton type="submit" [loading]="loading()">
+          <i class="pi pi-sign-in" pButtonIcon aria-hidden="true"></i>
+          <span pButtonLabel>Se connecter</span>
+        </button>
+      </form>
+    </section>
   `,
 })
 export class LoginPage {
@@ -56,7 +54,7 @@ export class LoginPage {
     this.identity.signIn(email.trim(), password).pipe(finalize(() => this.loading.set(false))).subscribe({
       next: () => {
         const requested = this.route.snapshot.queryParamMap.get('retour');
-        const target = requested && /^\/(espace|clients|profils|mon-compte)(?:[/?#]|$)/.test(requested)
+        const target = requested && /^\/(espace|clients|profils|mon-compte|equipements|protocoles|administration\/(?:supervision|equipements|protocoles))(?:[/?#]|$)/.test(requested)
           ? requested : '/espace';
         void this.router.navigateByUrl(target);
       },

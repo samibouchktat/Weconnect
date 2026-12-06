@@ -18,22 +18,26 @@ try {
         try {
             $reader = [IO.StreamReader]::new($stream, $encoding, $true, 1024, $true)
             try { $content = $reader.ReadToEnd() } finally { $reader.Dispose() }
-            if ($content -match '(?m)^JWT_SECRET=(?![ \t]*(?:#|\r?$))[^\r\n]+') {
+            $updated = $content
+            foreach ($key in @('JWT_SECRET', 'SERVICE_TOKEN')) {
+                $prefix = '(?m)^' + $key + '='
+                if ($updated -match ($prefix + '(?![ \t]*(?:#|\r?$))[^\r\n]+')) { continue }
+                $value = $key + '=' + (New-LocalSecret)
+                if ($updated -match $prefix) {
+                    $updated = [regex]::Replace($updated, $prefix + '[^\r\n]*', $value)
+                } else {
+                    $updated += "`n" + $value + "`n"
+                }
+            }
+            if ($updated -eq $content) {
                 Write-Host '.env exists. Reusing it.'
                 return
             }
-            $secret = 'JWT_SECRET=' + (New-LocalSecret)
-            if ($content -match '(?m)^JWT_SECRET=') {
-                $updated = [regex]::Replace($content, '(?m)^JWT_SECRET=[^\r\n]*', $secret)
-                $stream.Position = 0
-                $bytes = $encoding.GetBytes($updated)
-                $stream.Write($bytes, 0, $bytes.Length)
-                $stream.SetLength($bytes.Length)
-            } else {
-                $bytes = $encoding.GetBytes("`n" + $secret + "`n")
-                $stream.Write($bytes, 0, $bytes.Length)
-            }
-            Write-Host 'Created an authentication signing key for the existing environment.'
+            $stream.Position = 0
+            $bytes = $encoding.GetBytes($updated)
+            $stream.Write($bytes, 0, $bytes.Length)
+            $stream.SetLength($bytes.Length)
+            Write-Host 'Created missing local authentication keys.'
         } finally {
             $stream.Dispose()
         }
@@ -41,7 +45,7 @@ try {
     }
 
     $template = [IO.File]::ReadAllText((Join-Path $root '.env.example'))
-    $settings = [regex]::Replace($template, '(?m)^(POSTGRES_PASSWORD|REDIS_PASSWORD|MOSQUITTO_PASSWORD|JWT_SECRET)=\r?$', {
+    $settings = [regex]::Replace($template, '(?m)^(POSTGRES_PASSWORD|REDIS_PASSWORD|MOSQUITTO_PASSWORD|JWT_SECRET|SERVICE_TOKEN)=\r?$', {
         param($match)
         $match.Groups[1].Value + '=' + (New-LocalSecret)
     })

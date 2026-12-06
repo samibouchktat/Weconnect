@@ -8,6 +8,7 @@ from redis.asyncio import Redis
 from weconnect_contracts.health import Check, HealthReport
 from weconnect_protocol_sdk import GatewayContext
 
+from app.catalog import router as catalog_router
 from app.registry import ProtocolRegistry
 from app.settings import Settings
 from app.streams import EventPublisher
@@ -42,6 +43,8 @@ def create_app(
             )
             stack.push_async_callback(redis.aclose)
             app.state.redis = redis
+            app.state.registry = protocols
+            app.state.service_token = config.service_token
             app.state.adapters = protocols.adapters()
             context = GatewayContext(publish=EventPublisher(redis).publish)
             for adapter in app.state.adapters:
@@ -83,4 +86,5 @@ def create_app(
             response.status_code = 503
         return report
 
+    api.include_router(catalog_router)
     return api

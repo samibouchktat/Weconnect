@@ -42,6 +42,7 @@ services:
     environment:
       <<: *core-environment
       JWT_SECRET: ${JWT_SECRET:?Exécuter scripts/Initialize-Dev.ps1}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Exécuter scripts/Initialize-Dev.ps1}
       APP_ORIGIN: ${WE_CONNECT_APP_ORIGIN:-http://127.0.0.1:${WE_CONNECT_WEB_PORT:-18080}}
       DEV_FRONTEND_ORIGIN: ${WE_CONNECT_DEV_FRONTEND_ORIGIN:-http://127.0.0.1:4200}
       SESSION_COOKIE_SECURE: ${WE_CONNECT_SESSION_COOKIE_SECURE:-false}
@@ -78,6 +79,7 @@ services:
     command: ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000"]
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Exécuter scripts/Initialize-Dev.ps1}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Exécuter scripts/Initialize-Dev.ps1}
     depends_on:
       redis: { condition: service_healthy }
     networks: [edge, events, devices]

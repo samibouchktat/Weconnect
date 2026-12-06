@@ -14,6 +14,9 @@ from app.core.session import database_session
 from app.core.settings import Settings
 from app.main import create_app
 from app.modules.auth.security import SecuritySettings, hash_password
+from app.modules.protocols.catalog import gateway_catalog_client
+from app.modules.protocols.models import Protocol
+from app.modules.protocols.planned import PLANNED_PROTOCOLS
 from app.modules.users.models import AccountStatus, Role, User
 
 ORIGIN = "http://127.0.0.1:18080"
@@ -86,6 +89,7 @@ def app_client(tmp_path):
             await conn.run_sync(Base.metadata.create_all)
         password_hash = await hash_password(SecretStr(PASSWORD))
         async with AsyncSession(engine) as db, db.begin():
+            db.add_all([Protocol(**record) for record in PLANNED_PROTOCOLS])
             for email, role in ((ADMIN, Role.ADMIN), (CLIENT, Role.CLIENT), (OTHER, Role.CLIENT)):
                 db.add(
                     User(
@@ -113,12 +117,22 @@ def app_client(tmp_path):
             yield db
 
     asyncio.run(prepare())
-    core_settings = Settings(postgres_password="fixture-only", redis_password="fixture-only")
+    core_settings = Settings(
+        postgres_password="fixture-only",
+        redis_password="fixture-only",
+        service_token="service-test-token-with-at-least-32-bytes",
+    )
     security = SecuritySettings(
         jwt_secret="test-signing-key-with-at-least-32-bytes", app_origin=ORIGIN
     )
     api = create_app(core_settings, security)
     api.dependency_overrides[database_session] = database
+
+    async def empty_catalog():
+        return {}
+
+    api.dependency_overrides[gateway_catalog_client] = lambda: empty_catalog
+    api.state.test_engine = engine
     try:
         with TestClient(api, base_url="https://testserver", headers={"Origin": ORIGIN}) as client:
             api.state.resources.redis = TestRedis()

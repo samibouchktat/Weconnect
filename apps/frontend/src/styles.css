@@ -198,9 +198,6 @@ h1 { font-size: clamp(2rem, 4vw, 2.85rem); font-weight: 750; letter-spacing: -.0
 }
 .form-card h2 { font-size: 1.2rem; font-weight: 740; }
 .form-card h3 { font-size: 1rem; font-weight: 700; }
-.login-card { max-width: 30rem; margin: clamp(1rem, 9vh, 6rem) auto 0; }
-.login-card h1 { margin: 1rem 0 .35rem; }
-.login-card form { margin-top: 1.5rem; }
 .feature-icon {
   display: inline-grid;
   place-items: center;
@@ -279,3 +276,26 @@ h1 { font-size: clamp(2rem, 4vw, 2.85rem); font-weight: 750; letter-spacing: -.0
   .form-grid, .profile-capabilities { grid-template-columns: minmax(0, 1fr); }
   .content-shell .page-header { align-items: flex-start; flex-direction: column; }
 }
+
+/* Device registry */
+.device-steps { display: flex; flex-wrap: wrap; gap: .55rem; }
+.device-steps li {
+  display: flex; align-items: center; gap: .45rem;
+  border-radius: .6rem; border: 1px solid #dce5ef;
+  background: #fff; color: #50627a; padding: .52rem .75rem;
+}
+.device-steps li span { font-size: .82rem; font-weight: 700; }
+.device-steps li[aria-current="step"] { background: #0c7268; color: #fff; border-color: #0c7268; }
+.device-steps .completed { color: #09624e; }
+.device-options { display: grid; gap: .65rem; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); }
+.device-choice {
+  display: grid; gap: .35rem; text-align: left; padding: .8rem;
+  border-radius: .6rem; border: 1px solid #c2cfdd; background: #fff; cursor: pointer;
+}
+.device-choice span { color: #50627a; font-size: .87rem; }
+.device-choice[aria-pressed="true"] { border-color: #0c7268; background: #e5f5f3; }
+.device-choice:disabled { opacity: .58; cursor: default; }
+.device-link { color: #09624e; text-decoration: underline; }
+.device-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(10rem, 100%), 1fr)); gap: .9rem; }
+.device-summary dt { color: #50627a; font-size: .85rem; }
+.device-summary dd { font-weight: 650; overflow-wrap: anywhere; }

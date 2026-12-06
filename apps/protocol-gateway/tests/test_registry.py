@@ -2,11 +2,14 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
+from fastapi.testclient import TestClient
 from pydantic import JsonValue
 from weconnect_contracts.events import CommandEnvelope
 from weconnect_protocol_sdk import SDK_API_VERSION, GatewayContext, ProtocolAdapter
 
+from app.main import create_app
 from app.registry import ProtocolRegistry, RegistryError
+from app.settings import Settings
 
 
 class FixtureAdapter(ProtocolAdapter):
@@ -64,3 +67,24 @@ def test_registry_discovers_an_independent_distribution(
     (adapter,) = ProtocolRegistry.discover().adapters()
     assert adapter.protocol_id == "demo"
     assert adapter.configuration_schema() == {"type": "object"}
+
+
+def test_private_catalog_reports_only_registered_adapter_health() -> None:
+    class DegradedAdapter(FixtureAdapter):
+        protocol_id = "degraded"
+
+        async def health_check(self) -> bool:
+            raise OSError("fixture failure")
+
+    token = "fixture-service-token-with-at-least-32-bytes"
+    settings = Settings(redis_password="fixture-only", service_token=token)
+    registry = ProtocolRegistry([FixtureAdapter(), DegradedAdapter()])
+    with TestClient(create_app(settings, registry)) as client:
+        path = "/internal/v1/protocols"
+        assert client.get(path).status_code == 401
+        assert client.get(path, headers={"Authorization": "Bearer other"}).status_code == 401
+        response = client.get(path, headers={"Authorization": f"Bearer {token}"})
+        assert response.status_code == 200
+        assert {
+            item["protocol_id"]: item["available"] for item in response.json()["protocols"]
+        } == {"demo": True, "degraded": False}

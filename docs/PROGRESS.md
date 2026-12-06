@@ -104,3 +104,54 @@ Branche `feature/sprint-1-identity-access` créée depuis `80acf45`, commit vis�
 - Connexion sur http://127.0.0.1:18080/connexion. Pour un environnement sans compte ADMIN, la commande interactive d’amorçage est documentée dans `README.md`.
 - Contrat OpenAPI sur http://127.0.0.1:18080/api/v1/openapi.json.
 - Les lots suivants prendront en charge les équipements, les clés d’appareil, les adaptateurs MQTT/HTTP et la télémétrie. L’expiration et la suppression planifiée des anciens enregistrements de refresh sont distinctes. L’expiration est appliquée côté serveur à chaque vérification, et le nettoyage périodique reste à planifier.
+
+## 5 décembre 2026 · Correction des interfaces avant le Sprint 2
+
+Branche `fix/auth-layout-admin-supervision` créée depuis le Sprint 1 intégré sur `main` (`ddce706`).
+
+- `AuthLayout` isole la connexion du layout authentifié. La racine ouvre l’espace utilisateur ou renvoie vers la connexion. L’ancien chemin `/etat` redirige vers la supervision réservée aux administrateurs.
+- L’espace ADMIN regroupe l’état du Core, du Worker et de la Gateway ainsi que le téléchargement OpenAPI. Le Core contrôle le rôle et la session sur `GET /api/v1/admin/health` et `GET /api/v1/openapi.json`. Les requêtes sans session ou provenant d’un compte CLIENT reçoivent respectivement `401` et `403`.
+- Les sondes Docker gardent leurs chemins internes. Nginx refuse les anciennes URL publiques des sondes détaillées. Le script de recette appelle la disponibilité directement dans chaque conteneur et vérifie l’absence d’exposition depuis le port web.
+- Le Sprint 2 et les volumes de développement sont hors de cette correction.
+
+| Vérification | Résultat |
+|---|---|
+| Pytest Core avec PostgreSQL 17.10 | **35 réussites**. Vérification des accès ADMIN/CLIENT, rapports dégradés et injoignables, contrat OpenAPI, tests d’identité/profils et scénarios concurrents. Migrations Alembic vérifiées dans une base isolée. |
+| Pytest Gateway | **9 réussites**. |
+| Build Angular et navigateur isolé | Build réussi. Connexion sans sidebar sur ordinateur et à 375 px, accès ADMIN et téléchargement OpenAPI, redirection CLIENT, création de compte et profils versionnés vérifiés. |
+| Nginx et Compose | `nginx -t`, `docker compose --profile dev config --quiet` et analyse du script PowerShell réussis. Nginx natif a confirmé les refus sur les anciennes sondes et sur les deux routes administratives sans session. |
+| Déploiement sur la pile Docker active | `Start-Dev.ps1` exécuté depuis le PowerShell Windows de l’utilisateur. Construction terminée en **85,3 s**, huit conteneurs `healthy`, trois sondes internes disponibles et révision `0002_identity_profiles (head)` confirmée. Mosquitto a accepté la publication authentifiée et refusé la connexion anonyme. Mailpit est joignable en HTTP et SMTP. |
+| Contrôle HTTP après déploiement | Vérifications directes sur `127.0.0.1:18080`. Connexion **200**, supervision et OpenAPI sans session **401**, anciennes sondes détaillées **404**, sonde Nginx **204**. Les API utilisateurs et profils répondent toujours **401** sans session. |
+
+
+## 5 décembre 2026 · Sprint 2 — Gestion générique des équipements
+
+Branche `feature/sprint-2-device-management` issue de `v0.2.0` (`ddce706)). Elle reprend les modifications locales de la correction AuthLayout et supervision ADMIN.
+
+### Réalisations
+
+- Module `devices` avec enregistrement, recherche, filtrage, pagination, inventaire ADMIN, édition et archivage. Chaque équipement référence précisément une version de profil et relève de la session de son propriétaire.
+- Modules `protocols` et `device_credentials` avec validation par schéma, catalogue réel du Gateway, rotation transactionnelle, empreinte de secret et vérification interne authentifiée. L’état de connexion dérive de la dernière activité authentifiée et du délai d’inactivité.
+- Audit des opérations sensibles sur les sessions, les comptes, les équipements et le catalogue. Outbox PostgreSQL transactionnelle, contrats v1 et publication Redis avec reprise et déduplication.
+- Console Angular avec liste et détail CLIENT, assistant de création en cinq étapes, affichage du secret à l’émission et inventaire ADMIN. La connexion et la supervision gardent leurs mises en page distinctes.
+- Migration `0003_device_management`, contrat OpenAPI Core **0.3.0**, et [ADR](decisions/0002-registration-and-gateway-sync.md). [Modèle relationnel et dictionnaire](architecture/device-registry.md), [diagramme de classes](uml/device-registry.puml), [séquence d’enregistrement](uml/device-registration.puml) et [matrice de recette](recipes/sprint-2.md).
+
+### Vérifications exécutées
+
+| Vérification | Commande ou méthode | Résultat |
+|---|---|---|
+| Lint et format | `ruff check .`, `ruff format --check .` | Conformes. |
+| Core et Gateway | `python -m pytest -q --tb=short` dans chaque service | **43 tests Core** avec PostgreSQL 17.10, dont trois scénarios concurrents, et **10 tests Gateway**. Sur SQLite, **40 réussites** et **3 scénarios PostgreSQL ignorés**. |
+| Montée et retour arrière | `alembic upgrade 0001_foundation`, `upgrade head`, `check`, `downgrade 0002_identity_profiles`, `upgrade head`, `current --check-heads` | Réussis sur PostgreSQL jetable. Aucun écart entre modèles et migration. Amorçage ADMIN vérifié deux fois. |
+| Angular et navigateur | `npm run build`, Chromium et Playwright avec Angular, Nginx natif et Core sur une base jetable | Build de **465,29 kB** initial. Connexion des deux rôles, OpenAPI, profils versionnés, assistant dynamique, rotation, édition, archivage et inventaire vérifiés. Contrôle de largeur à 375 px. |
+| Docker Compose | `docker compose --profile dev config --quiet`, `build`, `up -d --build --wait --wait-timeout 180`, `ps` | Trois images construites, huit conteneurs WEConnect sains. PostgreSQL, Redis, Mosquitto et Mailpit ont conservé leurs conteneurs. Révision active `0003_device_management (head)`. |
+| Contrôles dans Docker | `docker compose exec`, sondes Python et requêtes HTTP à Nginx sur le réseau Docker | Disponibilité des trois services Python, refus HTTP sur l’API privée, contrat de service du Gateway avec jeton et registre vide confirmé, déduplication Redis sur un stream jetable, MQTT authentifié accepté et anonyme rejeté, HTTP et SMTP Mailpit accessibles. |
+| Exécution groupée du script PowerShell | `Start-Dev.ps1`, `Test-Dev.ps1` | Le terminal Codex refuse l’accès au moteur Docker depuis les scripts et n’atteint pas le port Windows. Le déploiement et les vérifications de service ont abouti par commandes Compose directes. Le script de recette passe l’analyse syntaxique PowerShell. |
+
+### Accès locaux et suite
+
+- [Connexion](http://127.0.0.1:18080/connexion) et [Mes équipements](http://127.0.0.1:18080/equipements) pour un compte CLIENT.
+- [Inventaire](http://127.0.0.1:18080/administration/equipements), [Protocoles](http://127.0.0.1:18080/administration/protocoles) et [Supervision technique](http://127.0.0.1:18080/administration/supervision) pour le rôle ADMIN.
+- [Mailpit](http://127.0.0.1:18025/) et Mosquitto sur `127.0.0.1:11883`. La publication de la sonde vérifie le broker. Les équipements enregistrés restent en attente d’une activité authentifiée tant que les adaptateurs et le provisioning ne sont pas déployés.
+
+La branche est prête pour la revue du Sprint 2. Le Sprint 3 prendra en charge les adaptateurs, la consommation des changements de configuration et l’activité réelle.

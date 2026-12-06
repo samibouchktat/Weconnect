@@ -7,53 +7,100 @@ import { provideRouter } from '@angular/router';
 import Aura from '@primeuix/themes/aura';
 import { providePrimeNG } from 'primeng/config';
 
-import { adminOnly, identityInterceptor, signedIn } from './app/core/identity';
-import { Shell } from './app/layouts/shell';
+import { App } from './app/app';
+import { adminOnly, clientOnly, identityInterceptor, signedIn } from './app/core/identity';
 
 registerLocaleData(localeFr);
 
-bootstrapApplication(Shell, {
+bootstrapApplication(App, {
   providers: [
     { provide: LOCALE_ID, useValue: 'fr' },
     provideHttpClient(withInterceptors([identityInterceptor])),
     providePrimeNG({ theme: { preset: Aura, options: { darkModeSelector: false } } }),
     provideRouter([
-      { path: '', pathMatch: 'full', redirectTo: 'etat' },
-      {
-        path: 'etat',
-        title: 'WEConnect | État des services',
-        loadComponent: () => import('./app/features/status/status-page').then(m => m.StatusPage),
-      },
+      { path: '', pathMatch: 'full', redirectTo: 'espace' },
+      { path: 'etat', pathMatch: 'full', redirectTo: 'administration/supervision' },
       {
         path: 'connexion',
-        title: 'WEConnect | Connexion',
-        loadComponent: () => import('./app/features/identity/login-page').then(m => m.LoginPage),
+        loadComponent: () => import('./app/layouts/auth-layout').then(m => m.AuthLayout),
+        children: [{
+          path: '',
+          title: 'WEConnect | Connexion',
+          loadComponent: () => import('./app/features/identity/login-page').then(m => m.LoginPage),
+        }],
       },
       {
-        path: 'espace',
-        canActivate: [signedIn],
-        title: 'WEConnect | Mon espace',
-        loadComponent: () => import('./app/features/identity/workspace-page').then(m => m.WorkspacePage),
+        path: '',
+        loadComponent: () => import('./app/layouts/shell').then(m => m.Shell),
+        canActivateChild: [signedIn],
+        children: [
+          {
+            path: 'espace',
+            title: 'WEConnect | Mon espace',
+            loadComponent: () => import('./app/features/identity/workspace-page').then(m => m.WorkspacePage),
+          },
+          {
+            path: 'mon-compte',
+            title: 'WEConnect | Mon compte',
+            loadComponent: () => import('./app/features/identity/account-page').then(m => m.AccountPage),
+          },
+          {
+            path: 'clients',
+            canActivate: [adminOnly],
+            title: 'WEConnect | Comptes clients',
+            loadComponent: () => import('./app/features/identity/clients-page').then(m => m.ClientsPage),
+          },
+          {
+            path: 'equipements/ajouter',
+            canActivate: [clientOnly],
+            title: 'WEConnect | Ajouter un équipement',
+            loadComponent: () => import('./app/features/devices/device-wizard').then(m => m.DeviceWizard),
+          },
+          {
+            path: 'equipements/:id',
+            canActivate: [clientOnly],
+            title: 'WEConnect | Détail équipement',
+            loadComponent: () => import('./app/features/devices/device-detail').then(m => m.DeviceDetail),
+          },
+          {
+            path: 'equipements',
+            canActivate: [clientOnly],
+            title: 'WEConnect | Mes équipements',
+            loadComponent: () => import('./app/features/devices/device-list').then(m => m.DeviceList),
+          },
+          {
+            path: 'administration/equipements',
+            canActivate: [adminOnly],
+            data: { admin: true },
+            title: 'WEConnect | Inventaire des équipements',
+            loadComponent: () => import('./app/features/devices/device-list').then(m => m.DeviceList),
+          },
+          {
+            path: 'administration/protocoles',
+            canActivate: [adminOnly],
+            data: { admin: true },
+            title: 'WEConnect | Administration des protocoles',
+            loadComponent: () => import('./app/features/devices/protocol-list').then(m => m.ProtocolList),
+          },
+          {
+            path: 'protocoles',
+            title: 'WEConnect | Catalogue des protocoles',
+            loadComponent: () => import('./app/features/devices/protocol-list').then(m => m.ProtocolList),
+          },
+          {
+            path: 'profils',
+            title: 'WEConnect | Profils d’équipements',
+            loadComponent: () => import('./app/features/profiles/profiles-page').then(m => m.ProfilesPage),
+          },
+          {
+            path: 'administration/supervision',
+            canActivate: [adminOnly],
+            title: 'WEConnect | Supervision technique',
+            loadComponent: () => import('./app/features/status/status-page').then(m => m.StatusPage),
+          },
+        ],
       },
-      {
-        path: 'mon-compte',
-        canActivate: [signedIn],
-        title: 'WEConnect | Mon compte',
-        loadComponent: () => import('./app/features/identity/account-page').then(m => m.AccountPage),
-      },
-      {
-        path: 'clients',
-        canActivate: [adminOnly],
-        title: 'WEConnect | Comptes clients',
-        loadComponent: () => import('./app/features/identity/clients-page').then(m => m.ClientsPage),
-      },
-      {
-        path: 'profils',
-        canActivate: [signedIn],
-        title: 'WEConnect | Profils d’équipements',
-        loadComponent: () => import('./app/features/profiles/profiles-page').then(m => m.ProfilesPage),
-      },
-      { path: '**', redirectTo: 'etat' },
+      { path: '**', redirectTo: 'espace' },
     ]),
   ],
 }).catch((error: unknown) => console.error('Démarrage de WEConnect impossible', error));

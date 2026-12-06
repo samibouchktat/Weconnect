@@ -9,21 +9,37 @@ import { Identity, errorMessage } from '../core/identity';
   imports: [RouterLink, RouterLinkActive, RouterOutlet],
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <a class="skip-link" href="#main-content">Aller au contenu</a>
+    <a class="skip-link" href="#main-content" (click)="$event.preventDefault(); content.focus()">Aller au contenu</a>
     <div class="shell">
       <aside class="sidebar">
-        <a class="brand" routerLink="/etat">
+        <a class="brand" routerLink="/espace">
           <img src="/favicon.svg" alt="" width="44" height="44">
           <span>WE<span class="brand-accent">Connect</span><small>Console IoT</small></span>
         </a>
-        <nav aria-label="Navigation principale">
-          @if (identity.account(); as account) {
+        @if (identity.account(); as account) {
+          <nav aria-label="Navigation principale">
             <a routerLink="/espace" routerLinkActive="active" ariaCurrentWhenActive="page">
               <i class="pi pi-home" aria-hidden="true"></i> Mon espace
             </a>
             @if (account.role === 'ADMIN') {
               <a routerLink="/clients" routerLinkActive="active" ariaCurrentWhenActive="page">
                 <i class="pi pi-users" aria-hidden="true"></i> Comptes clients
+              </a>
+              <a routerLink="/administration/supervision" routerLinkActive="active" ariaCurrentWhenActive="page">
+                <i class="pi pi-chart-line" aria-hidden="true"></i> Supervision technique
+              </a>
+              <a routerLink="/administration/equipements" routerLinkActive="active" ariaCurrentWhenActive="page">
+                <i class="pi pi-list" aria-hidden="true"></i> Inventaire des équipements
+              </a>
+              <a routerLink="/administration/protocoles" routerLinkActive="active" ariaCurrentWhenActive="page">
+                <i class="pi pi-sitemap" aria-hidden="true"></i> Protocoles
+              </a>
+            } @else {
+              <a routerLink="/equipements" routerLinkActive="active" ariaCurrentWhenActive="page">
+                <i class="pi pi-list" aria-hidden="true"></i> Mes équipements
+              </a>
+              <a routerLink="/protocoles" routerLinkActive="active" ariaCurrentWhenActive="page">
+                <i class="pi pi-sitemap" aria-hidden="true"></i> Protocoles
               </a>
             }
             <a routerLink="/profils" routerLinkActive="active" ariaCurrentWhenActive="page">
@@ -32,26 +48,14 @@ import { Identity, errorMessage } from '../core/identity';
             <a routerLink="/mon-compte" routerLinkActive="active" ariaCurrentWhenActive="page">
               <i class="pi pi-user" aria-hidden="true"></i> Mon compte
             </a>
-          } @else {
-            <a routerLink="/connexion" routerLinkActive="active" ariaCurrentWhenActive="page">
-              <i class="pi pi-sign-in" aria-hidden="true"></i> Connexion
-            </a>
-          }
-          <a routerLink="/etat" routerLinkActive="active" ariaCurrentWhenActive="page">
-            <i class="pi pi-chart-line" aria-hidden="true"></i> État des services
-          </a>
-          <a href="/api/v1/openapi.json">
-            <i class="pi pi-file" aria-hidden="true"></i> Contrat OpenAPI
-          </a>
-          @if (identity.account()) {
             <button type="button" class="nav-logout" [disabled]="loggingOut()" (click)="logout()">
               <i class="pi pi-sign-out" aria-hidden="true"></i> Se déconnecter
             </button>
-          }
-        </nav>
+          </nav>
+        }
         <div class="environment"><span aria-hidden="true"></span> Développement local</div>
       </aside>
-      <main id="main-content" tabindex="-1">
+      <main #content id="main-content" tabindex="-1">
         @if (logoutError()) { <p class="feedback error mx-5 mt-4" role="alert">{{ logoutError() }}</p> }
         <router-outlet />
       </main>

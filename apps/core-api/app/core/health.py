@@ -64,6 +64,13 @@ async def probe(check: Callable[[], Awaitable[bool]]) -> Check:
         return Check.DOWN
 
 
+async def readiness_report(resources: Resources, service: str) -> HealthReport:
+    postgres, redis = await asyncio.gather(
+        probe(resources.postgres_available), probe(resources.redis_available)
+    )
+    return HealthReport.from_checks(service, {"postgresql": postgres, "redis": redis})
+
+
 def create_service(service: str, *, settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -77,7 +84,7 @@ def create_service(service: str, *, settings: Settings | None = None) -> FastAPI
         lifespan=lifespan,
         docs_url=None,
         redoc_url=None,
-        openapi_url="/api/v1/openapi.json" if service == "core-api" else None,
+        openapi_url=None,
     )
     router = APIRouter(tags=["Health"])
 
@@ -94,10 +101,7 @@ def create_service(service: str, *, settings: Settings | None = None) -> FastAPI
     async def ready(
         response: Response, resources: Annotated[Resources, Depends(get_resources)]
     ) -> HealthReport:
-        postgres, redis = await asyncio.gather(
-            probe(resources.postgres_available), probe(resources.redis_available)
-        )
-        report = HealthReport.from_checks(service, {"postgresql": postgres, "redis": redis})
+        report = await readiness_report(resources, service)
         response.headers["Cache-Control"] = "no-store"
         if report.status is Check.DOWN:
             response.status_code = 503

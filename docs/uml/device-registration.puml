@@ -1,0 +1,37 @@
+@startuml
+title WEConnect — Enregistrement d’un équipement
+actor Client
+participant "Angular" as UI
+participant "Core API" as Core
+participant "Gateway" as Gateway
+database "PostgreSQL" as DB
+participant "Core Worker" as Worker
+queue "Redis Streams" as Events
+
+Client -> UI : Choisir une version de profil
+UI -> Core : GET /api/v1/protocols (JWT)
+Core -> Gateway : GET /internal/v1/protocols (jeton de service)
+Gateway --> Core : Métadonnées des adaptateurs installés
+Core --> UI : Catalogue et disponibilité
+Client -> UI : Renseigner et valider la configuration
+UI -> Core : POST /api/v1/devices (JWT, DTO)
+Core -> DB : Charger le compte, la version et le protocole
+alt Profil accessible et configuration compatible
+  Core -> Core : Tirer le secret, calculer son empreinte
+  group Une transaction PostgreSQL
+    Core -> DB : INSERT équipement PENDING et empreinte
+    Core -> DB : INSERT audit et événement device.created
+  end
+  Core --> UI : 201, équipement et secret à usage d’affichage unique
+  UI --> Client : Copier les identifiants et voir l’état En attente
+  Worker -> DB : Verrouiller un événement éligible
+  Worker -> Events : XADD core.events avec identifiant stable
+  alt Publication confirmée
+    Worker -> DB : Enregistrer published_at
+  else Publication non confirmée
+    Worker -> DB : Programmer la prochaine tentative
+  end
+else Configuration ou droits invalides
+  Core --> UI : 404, 409 ou 422
+end
+@enduml

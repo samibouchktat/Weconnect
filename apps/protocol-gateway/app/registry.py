@@ -12,6 +12,7 @@ class RegistryError(ValueError):
 class ProtocolRegistry:
     def __init__(self, adapters: Iterable[ProtocolAdapter] = ()) -> None:
         self._adapters: dict[str, ProtocolAdapter] = {}
+        self._versions: dict[str, str] = {}
         for adapter in adapters:
             self.register(adapter)
 
@@ -30,6 +31,8 @@ class ProtocolRegistry:
             ):
                 raise RegistryError(f"Invalid adapter for entry point {entry.name}")
             registry.register(adapter)
+            if entry.dist is not None:
+                registry._versions[adapter.protocol_id] = entry.dist.version
         return registry
 
     def register(self, adapter: ProtocolAdapter) -> None:
@@ -41,6 +44,9 @@ class ProtocolRegistry:
         if protocol_id in self._adapters:
             raise RegistryError(f"Duplicate protocol ID: {protocol_id}")
         self._adapters[protocol_id] = adapter
+
+    def version(self, protocol_id: str) -> str | None:
+        return self._versions.get(protocol_id)
 
     def adapters(self) -> tuple[ProtocolAdapter, ...]:
         return tuple(self._adapters.values())

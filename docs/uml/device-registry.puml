@@ -1,0 +1,57 @@
+@startuml
+title WEConnect — Registre des équipements
+hide empty members
+
+package "Core / Registre" {
+  class Device {
+    id : UUID
+    owner_id : UUID
+    profile_id : UUID
+    protocol_id : String
+    protocol_config : JSONB
+    status : DeviceStatus
+    last_seen_at : DateTime
+    offline_at : DateTime
+    archived_at : DateTime
+    +record_authenticated_activity(observed_at)
+  }
+  class Protocol {
+    id : String
+    version : String
+    configuration_schema : JSONB
+    capabilities : JSONB
+    enabled : Boolean
+  }
+  class DeviceCredential {
+    id : UUID
+    identifier : String
+    secret_hash : String
+    expires_at : DateTime
+    revoked_at : DateTime
+  }
+  class OutboxEvent
+  class AuditLog
+}
+class "User (CLIENT)" as Client
+class User
+class "DeviceProfile (version)" as Profile
+interface ProtocolAdapter
+class ProtocolRegistry
+class "Core Worker" as Worker
+class "Catalogue interne du Gateway" as Catalog
+queue "Redis Streams / core.events" as Events
+
+Client "1" -- "0..*" Device : possède
+Profile "1" -- "0..*" Device : définit
+Protocol "1" -- "0..*" Device : configure
+Device "1" *-- "1..*" DeviceCredential : historique
+User "0..1" -- "0..*" AuditLog : acteur
+Device ..> AuditLog
+Device ..> OutboxEvent
+Protocol ..> OutboxEvent
+Worker --> OutboxEvent : récupère
+Worker --> Events : publie
+Catalog --> ProtocolRegistry : interroge
+ProtocolRegistry "1" o-- "0..*" ProtocolAdapter : découvre
+Protocol ..> Catalog : métadonnées avec jeton de service
+@enduml

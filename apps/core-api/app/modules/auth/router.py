@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
 from app.core.session import DatabaseSession
+from app.modules.audit import record_audit
 from app.modules.auth.dependencies import (
     CurrentUser,
     SecurityConfig,
@@ -89,6 +90,7 @@ async def login(
     if user is None or not valid or user.status != AccountStatus.ACTIVE:
         raise unauthorized("Adresse e-mail ou mot de passe incorrect.")
     raw_token, session = new_session(db, user.id)
+    record_audit(db, actor_id=user.id, action="auth.login", subject="user", resource_id=user.id)
     await db.commit()
     set_refresh_cookie(response, settings, raw_token, session.expires_at)
     return AccessResponse(
@@ -117,6 +119,14 @@ async def refresh(
         raise unauthorized()
     if previous.used_at is not None:
         await revoke_sessions(db, user.id, previous.family_id)
+        record_audit(
+            db,
+            actor_id=user.id,
+            action="auth.refresh.replay",
+            subject="user",
+            resource_id=user.id,
+            result="DENIED",
+        )
         await db.commit()
         raise unauthorized()
     previous.used_at = now
@@ -141,6 +151,9 @@ async def logout(
     if locked is not None:
         user, session = locked
         await revoke_sessions(db, user.id, session.family_id)
+        record_audit(
+            db, actor_id=user.id, action="auth.logout", subject="user", resource_id=user.id
+        )
         await db.commit()
     clear_refresh_cookie(response, settings)
 
@@ -175,6 +188,9 @@ async def patch_me(
     if email_changed and payload.current_password is not None:
         await confirm_password(request, actor, payload.current_password, "change-email")
         await revoke_sessions(db, actor.id)
+        record_audit(
+            db, actor_id=actor.id, action="auth.email.changed", subject="user", resource_id=actor.id
+        )
     for field, value in values.items():
         setattr(actor, field, value)
     try:
@@ -200,5 +216,8 @@ async def change_password(
         raise HTTPException(400, "Choisissez un nouveau mot de passe différent.")
     actor.password_hash = await hash_password(payload.new_password)
     await revoke_sessions(db, actor.id)
+    record_audit(
+        db, actor_id=actor.id, action="auth.password.changed", subject="user", resource_id=actor.id
+    )
     await db.commit()
     clear_refresh_cookie(response, settings)

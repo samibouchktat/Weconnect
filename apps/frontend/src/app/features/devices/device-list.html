@@ -1,0 +1,77 @@
+<div class="content-shell">
+  <header class="page-header">
+    <div>
+      <h1>{{ admin ? 'Inventaire des équipements' : 'Mes équipements' }}</h1>
+      <p>{{ admin ? 'Consultez l’inventaire des comptes clients.' : 'Enregistrez et configurez vos équipements IoT.' }}</p>
+    </div>
+    @if (!admin) {
+      <a pButton routerLink="/equipements/ajouter">
+        <i class="pi pi-plus" pButtonIcon aria-hidden="true"></i><span pButtonLabel>Ajouter un équipement</span>
+      </a>
+    }
+  </header>
+
+  @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
+  @if (!error()) {
+    <div class="workspace-grid section-space" aria-label="États des équipements correspondants">
+      @for (state of states; track state[0]) {
+        <div class="form-card">
+          <p class="muted">{{ state[1] }}</p>
+          <strong class="text-2xl">{{ counts()[state[0]] ?? 0 }}</strong>
+        </div>
+      }
+    </div>
+  }
+
+  <section class="form-card" aria-label="Liste des équipements" [attr.aria-busy]="loading()">
+    <form class="search-row" [formGroup]="filters" (ngSubmit)="load(0)">
+      <label class="field">Nom de l’équipement <input type="search" formControlName="q" maxlength="120"></label>
+      <label class="field">Statut
+        <select formControlName="status" aria-label="Statut">
+          <option value="">Tous les états</option>
+          @for (state of states; track state[0]) { <option [value]="state[0]">{{ state[1] }}</option> }
+        </select>
+      </label>
+      <label class="field">Protocole
+        <select formControlName="protocol_id" aria-label="Protocole">
+          <option value="">Tous les protocoles</option>
+          @for (protocol of protocols(); track protocol.id) { <option [value]="protocol.id">{{ protocol.name }}</option> }
+        </select>
+      </label>
+      <label class="check-field"><input type="checkbox" formControlName="include_archived"> Inclure les archives</label>
+      <button pButton type="submit" severity="secondary" [outlined]="true" [loading]="loading()">Filtrer</button>
+    </form>
+    @if (items().length) {
+      <div class="table-scroll">
+        <table class="data-table">
+          <thead><tr><th scope="col">Nom</th><th scope="col">Protocole</th><th scope="col">État</th>
+            <th scope="col">Dernière activité</th><th scope="col">{{ admin ? 'Propriétaire' : 'Action' }}</th></tr></thead>
+          <tbody>
+            @for (item of items(); track item.id) {
+              <tr>
+                <th scope="row">{{ item.name }}</th>
+                <td>{{ item.protocol_id }}</td>
+                <td><p-tag [value]="item.archived_at ? 'Archivé' : labels[item.status]"
+                           [severity]="item.status === 'ONLINE' ? 'success' : item.status === 'OFFLINE' ? 'warn' : 'secondary'" /></td>
+                <td>{{ item.last_seen_at ? (item.last_seen_at | date:'short') : 'Jamais connecté' }}</td>
+                <td>
+                  @if (admin) { <code>{{ item.owner_id }}</code> }
+                  @else { <a pButton severity="secondary" [text]="true" [routerLink]="['/equipements', item.id]">Détails</a> }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else if (!loading() && !error()) {
+      <p class="empty-state">Aucun équipement trouvé.</p>
+    }
+    @if (pages() > 1) {
+      <div class="form-actions pagination" aria-label="Pagination des équipements">
+        <button pButton type="button" severity="secondary" [text]="true" (click)="load(page() - 1)" [disabled]="loading() || page() === 0">Précédent</button>
+        <span>Page {{ page() + 1 }} sur {{ pages() }}</span>
+        <button pButton type="button" severity="secondary" [text]="true" (click)="load(page() + 1)" [disabled]="loading() || page() + 1 >= pages()">Suivant</button>
+      </div>
+    }
+  </section>
+</div>

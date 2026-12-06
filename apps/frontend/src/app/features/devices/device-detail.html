@@ -1,0 +1,100 @@
+<div class="content-shell">
+  <header class="page-header">
+    <div><h1>{{ device()?.name ?? 'Équipement' }}</h1><p>Configuration et état de l’équipement.</p></div>
+    <a pButton severity="secondary" [outlined]="true" routerLink="/equipements">Mes équipements</a>
+  </header>
+  @if (loading()) { <p role="status">Chargement de l’équipement…</p> }
+  @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
+  @if (feedback()) { <p class="feedback success" role="status">{{ feedback() }}</p> }
+
+  @if (device(); as item) {
+    @if (credential(); as issued) { <wc-device-credential [credential]="issued" /> }
+
+    <section class="form-card field-stack section-space" aria-label="Détails de l’équipement">
+      <dl class="device-summary">
+        <div><dt>État</dt><dd><p-tag [value]="item.archived_at ? 'Archivé' : labels[item.status]" /></dd></div>
+        <div><dt>Profil</dt><dd>{{ profile()?.name }} · v{{ profile()?.version }}</dd></div>
+        <div><dt>Protocole</dt><dd>{{ item.protocol_id }}</dd></div>
+        <div><dt>Dernière activité</dt><dd>{{ item.last_seen_at ? (item.last_seen_at | date:'short') : 'Jamais connecté' }}</dd></div>
+        <div><dt>Délai d’inactivité</dt><dd>{{ item.connection_timeout }} s</dd></div>
+        @if (item.location; as location) {
+          <div><dt>Localisation</dt><dd>{{ location.lat }}, {{ location.lon }}</dd></div>
+        }
+      </dl>
+      @if (item.description) { <p class="muted">{{ item.description }}</p> }
+
+      @if (!item.archived_at && !editing()) {
+        <div class="form-actions">
+          <button pButton type="button" (click)="edit()" [disabled]="busy()">Modifier</button>
+          <button pButton type="button" severity="secondary" [outlined]="true" (click)="confirm.set('rotate')" [disabled]="busy()">Renouveler les identifiants</button>
+          <button pButton type="button" severity="danger" [text]="true" (click)="confirm.set('archive')" [disabled]="busy()">Archiver</button>
+        </div>
+      }
+    </section>
+
+    @if (confirm(); as action) {
+      <section class="form-card field-stack section-space" aria-label="Confirmer l’action">
+        <h2>{{ action === 'archive' ? 'Confirmer l’archivage' : 'Renouveler les identifiants' }}</h2>
+        <p>{{ action === 'archive' ? 'Les identifiants seront révoqués. Le profil et l’historique seront conservés.' : 'L’ancien identifiant sera révoqué immédiatement.' }}</p>
+        <div class="form-actions">
+          <button pButton type="button" [severity]="action === 'archive' ? 'danger' : 'primary'" [loading]="busy()" (click)="perform()">Confirmer</button>
+          <button pButton type="button" severity="secondary" [text]="true" [disabled]="busy()" (click)="confirm.set(null)">Annuler</button>
+        </div>
+      </section>
+    }
+
+    @if (editing()) {
+      <section class="form-card field-stack" aria-label="Modifier l’équipement">
+        <h2>Modifier l’équipement</h2>
+        <form [formGroup]="fields" class="field-stack" (ngSubmit)="save()">
+          <label class="field">Nom <input formControlName="name" maxlength="120" required></label>
+          <label class="field">Description <textarea formControlName="description" rows="3"></textarea></label>
+          <div class="form-grid">
+            <label class="field">Délai d’inactivité (secondes) <input type="number" min="10" max="86400" formControlName="connection_timeout"></label>
+            <label class="check-field"><input type="checkbox" formControlName="enabled"> Équipement activé</label>
+            <label class="field">Latitude <input type="number" step="any" formControlName="lat"></label>
+            <label class="field">Longitude <input type="number" step="any" formControlName="lon"></label>
+          </div>
+          <div class="search-row">
+            <label class="field">Rechercher une version de profil <input type="search" [formControl]="profileQuery"></label>
+            <button pButton type="button" severity="secondary" [outlined]="true" (click)="loadProfiles()">Rechercher</button>
+          </div>
+          <label class="field">Version du profil
+            <select formControlName="profile_id" aria-label="Version du profil">
+              @if (profile(); as current) {
+                <option [value]="current.id">{{ current.name }} · v{{ current.version }}{{ current.archived_at ? ' (archivé)' : '' }}</option>
+              }
+              @for (version of profiles(); track version.id) {
+                @if (version.id !== profile()?.id) {
+                  <option [value]="version.id">{{ version.name }} · v{{ version.version }}</option>
+                }
+              }
+            </select>
+          </label>
+          <label class="field">Protocole
+            <select formControlName="protocol_id" aria-label="Protocole" (change)="pickProtocol(fields.controls.protocol_id.value)">
+              @for (protocol of protocols(); track protocol.id) {
+                <option [value]="protocol.id"
+                        [disabled]="protocol.id !== item.protocol_id && (!protocol.enabled || !protocol.configuration_supported)">
+                  {{ protocol.name }}
+                </option>
+              }
+            </select>
+          </label>
+          @if (proposal(); as transport) {
+            <wc-protocol-configuration [protocol]="transport" [configuration]="configuration()" />
+          }
+          @if (fields.controls.protocol_id.value !== item.protocol_id) {
+            <label class="check-field"><input type="checkbox" formControlName="confirm_protocol_change">
+              Je confirme la révocation des identifiants et la remise à zéro de l’activité lors du changement de protocole.
+            </label>
+          }
+          <div class="form-actions">
+            <button pButton type="submit" [loading]="busy()">Enregistrer</button>
+            <button pButton type="button" severity="secondary" [text]="true" [disabled]="busy()" (click)="editing.set(false)">Annuler</button>
+          </div>
+        </form>
+      </section>
+    }
+  }
+</div>
