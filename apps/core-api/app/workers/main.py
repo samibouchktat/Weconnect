@@ -5,6 +5,7 @@ from fastapi import FastAPI
 
 from app.core.health import create_service
 from app.workers.outbox import relay_loop
+from app.workers.telemetry import consume
 
 
 def create_app() -> FastAPI:
@@ -15,13 +16,18 @@ def create_app() -> FastAPI:
     async def lifespan(application: FastAPI):
         async with original_lifespan(application):
             resources = application.state.resources
-            relay = asyncio.create_task(relay_loop(resources.database, resources.redis))
+            tasks = [
+                asyncio.create_task(relay_loop(resources.database, resources.redis)),
+                asyncio.create_task(consume(resources.database, resources.redis)),
+            ]
             try:
                 yield
             finally:
-                relay.cancel()
-                with suppress(asyncio.CancelledError):
-                    await relay
+                for task in tasks:
+                    task.cancel()
+                for task in tasks:
+                    with suppress(asyncio.CancelledError):
+                        await task
 
     app.router.lifespan_context = lifespan
     return app

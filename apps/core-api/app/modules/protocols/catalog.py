@@ -29,7 +29,7 @@ def protocol_view(
     entry = installed.get(protocol.id) if installed is not None else None
     current = (
         entry is not None
-        and entry.version == protocol.version
+        and (protocol.version is None or entry.version == protocol.version)
         and entry.configuration_schema == protocol.configuration_schema
         and entry.capabilities == protocol.capabilities
     )

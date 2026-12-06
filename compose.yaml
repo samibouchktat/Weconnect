@@ -49,7 +49,7 @@ services:
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }
-    networks: [edge, core-data, events]
+    networks: [edge, core-data, events, broker-auth]
     healthcheck:
       <<: *python-health
       test: ["CMD", "python", "/srv/check-http.py", "8000"]
@@ -80,8 +80,10 @@ services:
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:?Exécuter scripts/Initialize-Dev.ps1}
       SERVICE_TOKEN: ${SERVICE_TOKEN:?Exécuter scripts/Initialize-Dev.ps1}
+      MQTT_GATEWAY_PASSWORD: ${MQTT_GATEWAY_PASSWORD:?Exécuter scripts/Initialize-Dev.ps1}
     depends_on:
       redis: { condition: service_healthy }
+      mosquitto: { condition: service_healthy }
     networks: [edge, events, devices]
     healthcheck:
       <<: *python-health
@@ -119,18 +121,21 @@ services:
       retries: 10
 
   mosquitto:
-    image: eclipse-mosquitto:2.0.22@sha256:81a6193ae693942a3231cd3ac52875b02b7e3a19da671b2fb4b55cc874c5b279
+    image: weconnect-mosquitto:dev
+    build:
+      context: .
+      dockerfile: infrastructure/mosquitto/Dockerfile
     entrypoint: ["/bin/sh", "/mosquitto/config/start.sh"]
     environment:
       MOSQUITTO_PASSWORD: ${MOSQUITTO_PASSWORD:?Exécuter scripts/Initialize-Dev.ps1}
+      MQTT_GATEWAY_PASSWORD: ${MQTT_GATEWAY_PASSWORD:?Exécuter scripts/Initialize-Dev.ps1}
+      SERVICE_TOKEN: ${SERVICE_TOKEN:?Exécuter scripts/Initialize-Dev.ps1}
     ports:
       - "127.0.0.1:${WE_CONNECT_MQTT_PORT:-11883}:1883"
     volumes:
       - ./infrastructure/mosquitto:/mosquitto/config:ro
       - mqtt-data:/mosquitto/data
-    tmpfs:
-      - /run/weconnect
-    networks: [devices]
+    networks: [devices, broker-auth]
     healthcheck:
       test: ["CMD-SHELL", 'mosquitto_pub -V mqttv5 -h 127.0.0.1 -u weconnect-dev -P "$$MOSQUITTO_PASSWORD" -q 1 -t weconnect/health/check -n']
       interval: 10s
@@ -161,6 +166,8 @@ networks:
     internal: true
   devices:
   mail:
+  broker-auth:
+    internal: true
 
 volumes:
   postgres-data:

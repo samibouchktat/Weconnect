@@ -6,6 +6,7 @@ from sqlalchemy import DateTime, Index, String
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 from weconnect_contracts.device_registry import DeviceChange, ProtocolStatusChange
+from weconnect_contracts.telemetry import TelemetryValidated
 
 from app.core.database import Base
 from app.core.json_storage import json_storage
@@ -26,7 +27,9 @@ class OutboxEvent(Base):
     attempts: Mapped[int] = mapped_column(default=0)
 
 
-def enqueue(db: AsyncSession, event: DeviceChange | ProtocolStatusChange) -> None:
+def enqueue(
+    db: AsyncSession, event: DeviceChange | ProtocolStatusChange | TelemetryValidated
+) -> None:
     db.add(
         OutboxEvent(
             id=event.event_id,

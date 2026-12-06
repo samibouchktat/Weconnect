@@ -46,6 +46,9 @@ try {
     Assert-HttpStatus GET '/api/v1/admin/protocols' 401
     Assert-HttpStatus GET '/internal/v1/protocols' 404
     Assert-HttpStatus POST '/internal/v1/device-access/verify' 404
+    Assert-HttpStatus POST '/internal/v1/device-access/authorize' 404
+    Assert-HttpStatus POST '/api/v1/ws-ticket' 401
+    Assert-HttpStatus POST '/iot/v1/telemetry' 401
 
     docker compose --profile dev exec -T core-api alembic current --check-heads
     if ($LASTEXITCODE) { throw 'Database is behind the current migration.' }
@@ -67,7 +70,8 @@ request = Request(url, headers={"Authorization": "Bearer " + os.environ["SERVICE
 with urlopen(request, timeout=5) as response:
     catalog = json.load(response)
     assert catalog["schema_version"] == 1
-    assert isinstance(catalog["protocols"], list)
+    registered = {item["protocol_id"]: item for item in catalog["protocols"]}
+    assert all(registered[protocol]["available"] for protocol in ("mqtt", "http"))
 '@ | docker compose --profile dev exec -T core-api python -
     if ($LASTEXITCODE) { throw 'Internal Gateway catalog authentication failed.' }
     Write-Host 'Gateway catalog: service token required and accepted.'

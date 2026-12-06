@@ -8,7 +8,7 @@
   @if (feedback()) { <p class="feedback success" role="status">{{ feedback() }}</p> }
 
   @if (device(); as item) {
-    @if (credential(); as issued) { <wc-device-credential [credential]="issued" /> }
+    @if (credential(); as issued) { <wc-device-credential [credential]="issued" [device]="item" /> }
 
     <section class="form-card field-stack section-space" aria-label="Détails de l’équipement">
       <dl class="device-summary">
@@ -31,6 +31,8 @@
         </div>
       }
     </section>
+
+    <wc-device-telemetry [deviceId]="item.id" (updated)="refreshConnection()" />
 
     @if (confirm(); as action) {
       <section class="form-card field-stack section-space" aria-label="Confirmer l’action">

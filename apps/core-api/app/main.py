@@ -13,7 +13,9 @@ from app.modules.device_profiles.router import router as profiles_router
 from app.modules.devices.router import router as devices_router
 from app.modules.protocols.router import router as protocols_router
 from app.modules.supervision import router as supervision_router
+from app.modules.telemetry.router import router as telemetry_router
 from app.modules.users.router import router as users_router
+from app.realtime.telemetry import router as realtime_router
 
 
 def create_app(
@@ -22,7 +24,7 @@ def create_app(
     configuration = settings or Settings()
     app = create_service("core-api", settings=configuration)
     app.state.service_token = configuration.service_token
-    app.version = "0.3.0"
+    app.version = "0.4.0"
     app.state.security_settings = security or SecuritySettings()
     app.state.dummy_password_hash = password_hasher.hash(token_urlsafe(32))
 
@@ -44,6 +46,7 @@ def create_app(
                 "/api/v1/protocols",
                 "/internal/",
                 "/api/v1/openapi.json",
+                "/api/v1/ws-ticket",
             )
         ):
             response.headers["Cache-Control"] = "no-store"
@@ -56,7 +59,9 @@ def create_app(
         supervision_router,
         devices_router,
         protocols_router,
+        telemetry_router,
     ):
         app.include_router(router, prefix="/api/v1")
     app.include_router(device_access_router)
+    app.include_router(realtime_router)
     return app

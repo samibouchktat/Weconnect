@@ -12,6 +12,7 @@ RUN python -m pip install --no-cache-dir uv==0.13.13
 WORKDIR /build
 COPY pyproject.toml uv.lock ./
 COPY packages/ packages/
+COPY plugins/ plugins/
 
 FROM dependencies AS core-dependencies
 RUN uv sync --locked --no-default-groups --group core --no-editable

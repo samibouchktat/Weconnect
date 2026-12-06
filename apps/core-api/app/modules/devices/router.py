@@ -26,6 +26,8 @@ from app.modules.devices.service import (
     owned_device,
     record_change,
 )
+from app.modules.protocols.catalog import GatewayCatalogClient, protocol_view
+from app.modules.protocols.models import Protocol
 from app.modules.users.models import Role, User
 
 router = APIRouter(tags=["Équipements"])
@@ -129,10 +131,23 @@ async def admin_inventory(
     )
 
 
+async def credentials_available(
+    db: DatabaseSession, gateway: GatewayCatalogClient, device: Device
+) -> bool:
+    protocol = await db.get(Protocol, device.protocol_id)
+    return (
+        device.status != DeviceStatus.DISABLED
+        and protocol is not None
+        and protocol.enabled
+        and protocol_view(protocol, await gateway()).available
+    )
+
+
 @router.post("/devices", status_code=201, responses={404: {}, 409: {}})
 async def create_device(
     body: DeviceCreate,
     response: Response,
+    gateway: GatewayCatalogClient,
     db: DatabaseSession,
     actor: ClientUser,
 ) -> DeviceRegistered:
@@ -155,6 +170,7 @@ async def create_device(
     record_change(db, device, actor.id, "device.created", now)
     await db.commit()
     response.headers["Cache-Control"] = "no-store"
+    credential.usable = await credentials_available(db, gateway, device)
     return DeviceRegistered(device=view(device, now), credential=credential)
 
 
@@ -230,7 +246,11 @@ async def archive_device(device_id: UUID, db: DatabaseSession, actor: ClientUser
 
 @router.post("/devices/{device_id}/credentials/rotate", responses={404: {}, 409: {}})
 async def rotate_credential(
-    device_id: UUID, response: Response, db: DatabaseSession, actor: ClientUser
+    device_id: UUID,
+    response: Response,
+    db: DatabaseSession,
+    actor: ClientUser,
+    gateway: GatewayCatalogClient,
 ) -> CredentialIssued:
     device = await owned_device(db, device_id, actor.id, lock=True)
     if device.archived_at is not None:
@@ -242,4 +262,5 @@ async def rotate_credential(
     record_change(db, device, actor.id, "device.credentials.rotated", now)
     await db.commit()
     response.headers["Cache-Control"] = "no-store"
+    credential.usable = await credentials_available(db, gateway, device)
     return credential

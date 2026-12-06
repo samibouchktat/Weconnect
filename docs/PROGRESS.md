@@ -155,3 +155,30 @@ Branche `feature/sprint-2-device-management` issue de `v0.2.0` (`ddce706)). Elle
 - [Mailpit](http://127.0.0.1:18025/) et Mosquitto sur `127.0.0.1:11883`. La publication de la sonde vérifie le broker. Les équipements enregistrés restent en attente d’une activité authentifiée tant que les adaptateurs et le provisioning ne sont pas déployés.
 
 La branche est prête pour la revue du Sprint 2. Le Sprint 3 prendra en charge les adaptateurs, la consommation des changements de configuration et l’activité réelle.
+
+## 6 décembre 2026 · Sprint 3 — Télémétrie MQTT et HTTP
+
+Branche `feature/sprint-3-telemetry`. Le Sprint 2 était encore en modifications locales. Son état a été sauvegardé dans une archive de travail avant la création de la branche et son code a été repris. Le déploiement local conserve les volumes WEConnect et les ports `18080`, `11883` et `18025`.
+
+### Réalisations
+
+- Les distributions `weconnect-http` et `weconnect-mqtt` sont installées dans la Gateway et découvertes via le SDK. HTTP valide le jeton de chaque équipement. Mosquitto applique une ACL par équipement et vérifie la révocation auprès du Core à chaque publication.
+- Le Gateway normalise les lots dans `iot.ingress`. Le Worker valide les mesures par profil, persiste les lots valides et leur état de traitement, puis publie `telemetry.validated` via l’outbox. Les valeurs refusées sont exclues de l’historique. L’activité repose sur la réception authentifiée d’un lot valide.
+- La fiche Angular présente les dernières valeurs et l’historique paginé, suit les changements via un WebSocket à ticket unique et actualise l’état de connexion. L’isolation CLIENT porte sur la lecture et l’abonnement.
+- La migration `0004_telemetry` ajoute `telemetry_records` et `processed_events`. Le contrat Core passe en **0.4.0**. Voir l’[ADR de collecte](decisions/0003-telemetry-ingress.md), la [recette](recipes/sprint-3.md) et le [simulateur](../simulators/README.md).
+
+### Vérifications exécutées
+
+| Suite | Commande ou méthode | Résultat |
+|---|---|---|
+| Dépendances et qualité | `uv sync`, `uv lock --check`, `ruff check .`, `ruff format --check .` | Dépendances verrouillées. Paho MQTT 2.1.0, WebSockets 16.1.1. Lint et format valides. |
+| Core et Gateway | `python -m pytest -q --tb=short` dans chaque service | **45 tests Core sur PostgreSQL 17.10**, **11 Gateway**. Sur SQLite, **42 réussites** et **3 tests concurrents réservés à PostgreSQL**. |
+| Alembic | Montée de `0001_foundation` à la tête, `alembic check`, retour à `0003_device_management`, remontée et `current --check-heads` | Réussis sur PostgreSQL jetable, modèles synchronisés. Révision `0004_telemetry (head)` confirmée aussi sur la pile de développement. |
+| Angular | `npm run build`, Chromium et Playwright sur une pile Docker jetable | Bundle initial **465,34 kB**. Connexion CLIENT, assistant, secret à affichage unique, mesure HTTP affichée par WebSocket et états **En attente**, **En ligne**, **Hors ligne** vérifiés. Contrôle à 375 px réussi. |
+| Recette de bout en bout | `python tests/integration/Test-Telemetry.py` sur une pile Docker isolée | HTTP et MQTT authentifiés, lot hors borne exclu de l’historique, répétition dédupliquée, accès du second client refusé, ticket rejoué refusé, ACL MQTT et rotation vérifiées. Le compte suspendu perd son accès HTTP IoT et son WebSocket. |
+| Déploiement | `docker compose --profile dev config --quiet`, `build`, `up -d --wait --wait-timeout 180`, `ps` | Quatre images construites, huit conteneurs WEConnect sains, ports et volumes préservés. |
+| Vérifications locales | Requêtes HTTP sur `127.0.0.1:18080` et `docker compose --profile dev exec` | **13 contrôles HTTP** réussis, trois sondes internes disponibles, deux plugins disponibles, sonde MQTT authentifiée et connexion anonyme refusée, Mailpit disponible en HTTP et SMTP. `Start-Dev.ps1` a rencontré un refus d’accès à Docker dans le terminal Codex. Le déploiement a abouti via Compose direct. |
+
+### Accès et suite
+
+[Connexion](http://127.0.0.1:18080/connexion), [Mes équipements](http://127.0.0.1:18080/equipements) et [Protocoles ADMIN](http://127.0.0.1:18080/administration/protocoles). Le benchmark de charge du broker reste au lot qualité. Les commandes et leurs ACK applicatifs restent au sprint suivant. Les changements sont locaux pour la revue.

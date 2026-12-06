@@ -12,7 +12,7 @@
 
   @if (registered(); as result) {
     <p class="feedback success" role="status">Équipement enregistré.</p>
-    <wc-device-credential [credential]="result.credential" />
+    <wc-device-credential [credential]="result.credential" [device]="result.device" />
     <a pButton [routerLink]="['/equipements', result.device.id]">Voir l’équipement</a>
   } @else {
     <section class="form-card field-stack" aria-labelledby="step-title">

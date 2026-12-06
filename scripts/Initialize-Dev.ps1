@@ -19,7 +19,7 @@ try {
             $reader = [IO.StreamReader]::new($stream, $encoding, $true, 1024, $true)
             try { $content = $reader.ReadToEnd() } finally { $reader.Dispose() }
             $updated = $content
-            foreach ($key in @('JWT_SECRET', 'SERVICE_TOKEN')) {
+            foreach ($key in @('JWT_SECRET', 'SERVICE_TOKEN', 'MQTT_GATEWAY_PASSWORD')) {
                 $prefix = '(?m)^' + $key + '='
                 if ($updated -match ($prefix + '(?![ \t]*(?:#|\r?$))[^\r\n]+')) { continue }
                 $value = $key + '=' + (New-LocalSecret)
@@ -45,7 +45,7 @@ try {
     }
 
     $template = [IO.File]::ReadAllText((Join-Path $root '.env.example'))
-    $settings = [regex]::Replace($template, '(?m)^(POSTGRES_PASSWORD|REDIS_PASSWORD|MOSQUITTO_PASSWORD|JWT_SECRET|SERVICE_TOKEN)=\r?$', {
+    $settings = [regex]::Replace($template, '(?m)^(POSTGRES_PASSWORD|REDIS_PASSWORD|MOSQUITTO_PASSWORD|JWT_SECRET|SERVICE_TOKEN|MQTT_GATEWAY_PASSWORD)=\r?$', {
         param($match)
         $match.Groups[1].Value + '=' + (New-LocalSecret)
     })

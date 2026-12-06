@@ -1,5 +1,5 @@
 import { DatePipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, effect, inject, signal } from '@angular/core';
 import { FormControl, FormRecord, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { ButtonModule } from 'primeng/button';
@@ -8,12 +8,13 @@ import { finalize, forkJoin, of, switchMap } from 'rxjs';
 
 import { errorMessage } from '../../core/identity';
 import { CredentialPanel } from './credential-panel';
+import { DeviceTelemetry } from './device-telemetry';
 import { DeviceApi, type Device, type DeviceCredential, type DeviceDraft, type Protocol, type Scalar, STATUS_LABELS } from './device-api';
 import { type ProfileChoice, ProfileChoices } from './profile-choices';
 import { ProtocolConfiguration, configurationForm, configurationValues } from './protocol-configuration';
 
 @Component({
-  imports: [DatePipe, RouterLink, ButtonModule, TagModule, ReactiveFormsModule, CredentialPanel, ProtocolConfiguration],
+  imports: [DatePipe, RouterLink, ButtonModule, TagModule, ReactiveFormsModule, CredentialPanel, ProtocolConfiguration, DeviceTelemetry],
   templateUrl: './device-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -49,7 +50,15 @@ export class DeviceDetail {
     confirm_protocol_change: false,
   });
 
-  constructor() { this.load(); }
+  constructor() {
+    this.load();
+    effect(onCleanup => {
+      const current = this.device();
+      if (current?.status !== 'ONLINE') return;
+      const check = window.setInterval(() => this.refreshConnection(), 3000);
+      onCleanup(() => window.clearInterval(check));
+    });
+  }
 
   private load(): void {
     const id = this.route.snapshot.paramMap.get('id') ?? '';
@@ -68,6 +77,20 @@ export class DeviceDetail {
         this.protocols.set(protocols);
       },
       error: error => this.error.set(errorMessage(error, 'Impossible de charger cet équipement.')),
+    });
+  }
+
+  protected refreshConnection(): void {
+    const current = this.device();
+    if (!current) return;
+    this.api.get(current.id).subscribe({
+      next: updated => this.device.update(item =>
+        item?.id === updated.id &&
+        (item.status !== updated.status || item.last_seen_at !== updated.last_seen_at)
+          ? {...item, status: updated.status, last_seen_at: updated.last_seen_at}
+          : item
+      ),
+      error: () => {},
     });
   }
 

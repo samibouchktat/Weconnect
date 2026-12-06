@@ -4,11 +4,13 @@ from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import AsyncExitStack, asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
+from httpx2 import AsyncClient
 from redis.asyncio import Redis
 from weconnect_contracts.health import Check, HealthReport
 from weconnect_protocol_sdk import GatewayContext
 
 from app.catalog import router as catalog_router
+from app.core_registry import CoreRegistry
 from app.registry import ProtocolRegistry
 from app.settings import Settings
 from app.streams import EventPublisher
@@ -46,7 +48,16 @@ def create_app(
             app.state.registry = protocols
             app.state.service_token = config.service_token
             app.state.adapters = protocols.adapters()
-            context = GatewayContext(publish=EventPublisher(redis).publish)
+            client = await stack.enter_async_context(
+                AsyncClient(base_url="http://core-api:8000", timeout=3, trust_env=False)
+            )
+            core = CoreRegistry(client, config.service_token)
+            context = GatewayContext(
+                publish=EventPublisher(redis).publish,
+                verify_device=core.verify,
+                device_configuration=core.configuration,
+                mount_http=app.include_router,
+            )
             for adapter in app.state.adapters:
                 stack.push_async_callback(adapter.stop)
                 async with asyncio.timeout(10):

@@ -1,10 +1,12 @@
 from datetime import UTC, datetime
 from typing import Annotated
+from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import InvalidTokenError
 from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.session import DatabaseSession
 from app.modules.auth.models import RefreshSession
@@ -46,6 +48,12 @@ async def current_user(
     )
     if user is None or user.status != AccountStatus.ACTIVE:
         raise unauthorized()
+    if not await session_active(db, user_id, family_id):
+        raise unauthorized()
+    return user
+
+
+async def session_active(db: AsyncSession, user_id: UUID, family_id: UUID) -> bool:
     active = await db.scalar(
         select(RefreshSession.id).where(
             RefreshSession.user_id == user_id,
@@ -55,9 +63,7 @@ async def current_user(
             RefreshSession.revoked_at.is_(None),
         )
     )
-    if active is None:
-        raise unauthorized()
-    return user
+    return active is not None
 
 
 CurrentUser = Annotated[User, Depends(current_user)]

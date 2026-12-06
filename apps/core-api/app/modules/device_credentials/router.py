@@ -4,9 +4,10 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request
-from pydantic import BaseModel, Field, JsonValue, SecretStr
+from pydantic import Field, SecretStr
 from sqlalchemy import select
 from weconnect_contracts.service_access import trusted_service
+from weconnect_contracts.telemetry import DeviceConfiguration
 
 from app.core.session import DatabaseSession
 from app.modules.auth.sessions import utc
@@ -38,12 +39,10 @@ class DeviceAuthentication(InputModel):
     protocol_id: ProtocolId
 
 
-class DeviceConfiguration(BaseModel):
+class DeviceAuthorization(InputModel):
+    identifier: Annotated[str, Field(min_length=1, max_length=80)]
     device_id: UUID
-    profile_id: UUID
-    protocol_id: str
-    protocol_config: dict[str, JsonValue]
-    connection_timeout: int
+    protocol_id: ProtocolId
 
 
 def active_devices():
@@ -77,6 +76,26 @@ async def device_configuration(device_id: UUID, db: DatabaseSession) -> DeviceCo
     if device is None:
         raise HTTPException(404, "Configuration introuvable.")
     return configuration(device)
+
+
+@router.post("/device-access/authorize", status_code=204)
+async def authorize_credential(body: DeviceAuthorization, db: DatabaseSession) -> None:
+    credential = await db.scalar(
+        active_devices()
+        .with_only_columns(DeviceCredential)
+        .select_from(Device)
+        .join(DeviceCredential, DeviceCredential.device_id == Device.id)
+        .where(
+            Device.id == body.device_id,
+            Device.protocol_id == body.protocol_id,
+            DeviceCredential.identifier == body.identifier,
+            DeviceCredential.revoked_at.is_(None),
+        )
+    )
+    if credential is None or (
+        credential.expires_at is not None and utc(credential.expires_at) <= datetime.now(UTC)
+    ):
+        raise HTTPException(401, "Identifiants d’équipement invalides.")
 
 
 @router.post("/device-access/verify")

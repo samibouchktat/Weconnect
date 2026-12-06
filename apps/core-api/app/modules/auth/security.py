@@ -81,8 +81,8 @@ def access_token(settings: SecuritySettings, user_id: UUID, family_id: UUID) -> 
     )
 
 
-def read_access(settings: SecuritySettings, token: str) -> tuple[UUID, UUID]:
-    claims = jwt.decode(
+def decode_access(settings: SecuritySettings, token: str) -> dict:
+    return jwt.decode(
         token,
         settings.jwt_secret.get_secret_value(),
         algorithms=["HS256"],
@@ -90,4 +90,8 @@ def read_access(settings: SecuritySettings, token: str) -> tuple[UUID, UUID]:
         audience=AUDIENCE,
         options={"require": ["sub", "sid", "iat", "exp", "iss", "aud", "jti"]},
     )
+
+
+def read_access(settings: SecuritySettings, token: str) -> tuple[UUID, UUID]:
+    claims = decode_access(settings, token)
     return UUID(claims["sub"]), UUID(claims["sid"])

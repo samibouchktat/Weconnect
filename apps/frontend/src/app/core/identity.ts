@@ -87,7 +87,7 @@ export class Identity {
 }
 
 function isProtected(url: string): boolean {
-  return /^\/api\/v1\/(?:admin\/(?:health|devices|protocols)(?:[/?]|$)|devices(?:[/?]|$)|protocols(?:[/?]|$)|openapi\.json(?:[/?]|$)|users(?:[/?]|$)|device-profiles(?:[/?]|$)|auth\/(?:me|change-password)(?:[/?]|$))/.test(url);
+  return /^\/api\/v1\/(?:admin\/(?:health|devices|protocols)(?:[/?]|$)|devices(?:[/?]|$)|ws-ticket(?:[/?]|$)|protocols(?:[/?]|$)|openapi\.json(?:[/?]|$)|users(?:[/?]|$)|device-profiles(?:[/?]|$)|auth\/(?:me|change-password)(?:[/?]|$))/.test(url);
 }
 
 export const identityInterceptor: HttpInterceptorFn = (request, next) => {

@@ -9,12 +9,13 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from weconnect_contracts.device_registry import DeviceChange, ProtocolStatusChange
+from weconnect_contracts.telemetry import TelemetryValidated
 
 from app.modules.auth.sessions import utc
 from app.modules.outbox import OutboxEvent
 
 logger = logging.getLogger(__name__)
-events = TypeAdapter(DeviceChange | ProtocolStatusChange)
+events = TypeAdapter(DeviceChange | ProtocolStatusChange | TelemetryValidated)
 
 
 async def relay_one(engine: AsyncEngine, redis: Redis) -> bool:

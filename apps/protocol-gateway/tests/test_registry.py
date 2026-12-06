@@ -64,7 +64,9 @@ def test_registry_discovers_an_independent_distribution(
     )
     monkeypatch.syspath_prepend(str(tmp_path))
 
-    (adapter,) = ProtocolRegistry.discover().adapters()
+    registry = ProtocolRegistry.discover()
+    adapter = next(item for item in registry.adapters() if item.protocol_id == "demo")
+    assert registry.version("demo") == "1.0"
     assert adapter.protocol_id == "demo"
     assert adapter.configuration_schema() == {"type": "object"}
 

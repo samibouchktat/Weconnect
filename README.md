@@ -18,7 +18,7 @@ Le script crée `.env` au premier lancement, relève les ports des conteneurs ac
 | Connexion WEConnect | http://127.0.0.1:18080/connexion |
 | Supervision technique et téléchargement OpenAPI (ADMIN) | http://127.0.0.1:18080/administration/supervision |
 | Sondes Docker internes | `/health/live` et `/health/ready` sur le port interne de chaque service |
-| Mosquitto (MQTT authentifié, sonde de développement) | mqtt://127.0.0.1:11883 |
+| Mosquitto (équipements MQTT authentifiés) | mqtt://127.0.0.1:11883 |
 | Mailpit (interface dev) | http://127.0.0.1:18025 |
 | Mailpit (SMTP sur le réseau Compose) | `mailpit:1025` |
 
@@ -30,7 +30,7 @@ docker compose --profile dev ps
 .\tests\integration\Test-Dev.ps1
 ```
 
-Les secrets générés sont différents, propres à l’environnement local et conservés dans `.env`, ignoré par Git et exclu du contexte de build. Préserver ce fichier entre deux démarrages. Modifier le mot de passe PostgreSQL dans `.env` après l’initialisation du volume exige de mettre aussi le rôle PostgreSQL à jour. Mosquitto crée son fichier de mots de passe hachés en mémoire au démarrage. Le compte technique est limité à la publication sur le topic de la sonde. Réserver les accès sans TLS à cette configuration locale.
+Les secrets générés sont différents, propres à l’environnement local et conservés dans `.env`, ignoré par Git et exclu du contexte de build. Préserver ce fichier entre deux démarrages. Modifier le mot de passe PostgreSQL dans `.env` après l’initialisation du volume exige de mettre aussi le rôle PostgreSQL à jour. Le broker vérifie les identifiants des équipements via le Core. Les comptes techniques du broker ont des droits dédiés à la sonde et à la collecte. Réserver les accès sans TLS à cette configuration locale.
 
 ## Accéder au Sprint 1
 
@@ -69,7 +69,7 @@ Sur la branche `feature/sprint-2-device-management`, le Core applique la migrati
 
 - **CLIENT** ouvre [Mes équipements](http://127.0.0.1:18080/equipements), choisit une version active d’un profil et un protocole compatible, puis enregistre les paramètres proposés par le formulaire. Le secret est affiché lors de la création et du renouvellement.
 - **ADMIN** ouvre [Inventaire des équipements](http://127.0.0.1:18080/administration/equipements) ou [Protocoles](http://127.0.0.1:18080/administration/protocoles). Il consulte l’état des équipements et peut synchroniser et activer les protocoles.
-- **En attente** indique qu’aucune communication authentifiée n’a été observée. MQTT et HTTP peuvent être sélectionnés pour enregistrer un équipement. La connexion exige les adaptateurs et le provisioning prévus au Sprint 3.
+- **En attente** indique qu’aucune mesure valide et authentifiée n’a encore été traitée. Les adaptateurs MQTT et HTTP du Sprint 3 alimentent l’historique et font passer l’équipement **En ligne**.
 
 | Fonction | Routes sous `/api/v1` |
 |---|---|
@@ -81,6 +81,21 @@ Sur la branche `feature/sprint-2-device-management`, le Core applique la migrati
 `DELETE /devices/{id}` archive l’équipement et révoque son identifiant. Les listes utilisent `q`, `status`, `protocol_id`, `include_archived`, `offset` et `limit`. L’inventaire accepte également `owner_id`. Les DTO et réponses sont accessibles depuis le téléchargement OpenAPI dans **Supervision technique**. Les routes de service restent internes.
 
 Les [instructions de recette](docs/recipes/sprint-2.md), le [modèle relationnel](docs/architecture/device-registry.md) et l’[ADR de synchronisation](docs/decisions/0002-registration-and-gateway-sync.md) décrivent les tests et les données.
+
+## Envoyer et consulter des mesures
+
+1. Depuis **Protocoles** en ADMIN, utiliser **Synchroniser le Gateway** si les métadonnées des adaptateurs ont changé. Les deux adaptateurs sont installés dans l’image du Gateway.
+2. En CLIENT, créer un équipement avec un profil de télémétrie, puis ouvrir sa fiche. Le formulaire présente les paramètres et les instructions de connexion du protocole.
+3. Envoyer une mesure avec le [simulateur MQTT ou HTTP](simulators/README.md). La fiche affiche son état, les dernières valeurs et l’historique filtrable. Les mises à jour passent par WebSocket.
+
+| Fonction | Route |
+|---|---|
+| Collecte authentifiée HTTP | `POST /iot/v1/telemetry` |
+| Collecte authentifiée MQTT | `weconnect/devices/<uuid>/telemetry` |
+| Historique et dernières valeurs | `GET /api/v1/devices/{id}/telemetry` et `GET /api/v1/devices/{id}/telemetry/latest` |
+| Abonnement du propriétaire | `POST /api/v1/ws-ticket` puis `/ws` |
+
+Le Core applique `0004_telemetry`. Les ports et les données sont conservés par la montée de version. Voir la [recette du Sprint 3](docs/recipes/sprint-3.md) et l’[ADR de collecte](docs/decisions/0003-telemetry-ingress.md).
 
 ## Vérifier le code
 
@@ -94,7 +109,7 @@ uv run --locked --directory apps/protocol-gateway python -m pytest -q
 uv run --locked --directory apps/core-api alembic upgrade head --sql
 ```
 
-Le Core applique les migrations au démarrage Docker. La chaîne Alembic relie `0001_foundation`, `0002_identity_profiles` et `0003_device_management`. Les tests d’identité peuvent utiliser PostgreSQL en renseignant `WE_CONNECT_TEST_DATABASE_URL` vers une base de test. Chaque test PostgreSQL crée un schéma isolé. Les scénarios concurrents sont exécutés avec PostgreSQL.
+Le Core applique les migrations au démarrage Docker. La chaîne Alembic relie `0001_foundation`, `0002_identity_profiles`, `0003_device_management` et `0004_telemetry`. Les tests d’identité peuvent utiliser PostgreSQL en renseignant `WE_CONNECT_TEST_DATABASE_URL` vers une base de test. Chaque test PostgreSQL crée un schéma isolé. Les scénarios concurrents sont exécutés avec PostgreSQL.
 
 Pour le frontend, utiliser Node.js 22.16.0 et npm 11.10.0, puis exécuter les commandes suivantes.
 

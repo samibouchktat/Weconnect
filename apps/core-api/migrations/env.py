@@ -12,6 +12,7 @@ from app.modules.device_profiles import models as profile_models  # noqa: F401
 from app.modules.devices import models as device_models  # noqa: F401
 from app.modules.outbox import OutboxEvent  # noqa: F401
 from app.modules.protocols import models as protocol_models  # noqa: F401
+from app.modules.telemetry import models as telemetry_models  # noqa: F401
 from app.modules.users import models as user_models  # noqa: F401
 
 
