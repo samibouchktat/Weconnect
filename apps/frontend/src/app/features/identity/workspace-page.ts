@@ -32,7 +32,17 @@ import { Identity } from '../../core/identity';
               <strong>Inventaire des équipements</strong>
               <span>Consulter les équipements des comptes clients.</span>
             </a>
+            <a routerLink="/administration/tableaux" class="workspace-link">
+              <span class="feature-icon pi pi-th-large" aria-hidden="true"></span>
+              <strong>Supervision des tableaux</strong>
+              <span>Consulter les volumes de configuration.</span>
+            </a>
           } @else {
+            <a routerLink="/tableaux" class="workspace-link">
+              <span class="feature-icon pi pi-th-large" aria-hidden="true"></span>
+              <strong>Tableaux de bord</strong>
+              <span>Composer et consulter vos tableaux de bord.</span>
+            </a>
             <a routerLink="/equipements" class="workspace-link">
               <span class="feature-icon pi pi-list" aria-hidden="true"></span>
               <strong>Mes équipements</strong>

@@ -54,7 +54,7 @@ export class LoginPage {
     this.identity.signIn(email.trim(), password).pipe(finalize(() => this.loading.set(false))).subscribe({
       next: () => {
         const requested = this.route.snapshot.queryParamMap.get('retour');
-        const target = requested && /^\/(espace|clients|profils|mon-compte|equipements|protocoles|administration\/(?:supervision|equipements|protocoles))(?:[/?#]|$)/.test(requested)
+        const target = requested && /^\/(espace|clients|profils|mon-compte|equipements|tableaux|protocoles|administration\/(?:supervision|equipements|protocoles|tableaux))(?:[/?#]|$)/.test(requested)
           ? requested : '/espace';
         void this.router.navigateByUrl(target);
       },

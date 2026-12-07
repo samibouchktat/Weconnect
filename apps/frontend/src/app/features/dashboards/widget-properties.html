@@ -1,0 +1,134 @@
+<div class="field-stack">
+  <label class="field">Titre du widget
+    <input [ngModel]="widget().title" (ngModelChange)="configuration({title:$event})" maxlength="100">
+  </label>
+  <div class="grid grid-cols-2 gap-2">
+    @for (field of ['x','y','width','height']; track field) {
+      @switch (field) {
+        @case ('x') {
+          <label class="field">Colonne <input type="number" [ngModel]="widget().layout.x + 1"
+              min="1" max="11" (ngModelChange)="move('x', $event === null ? null : $event - 1)"></label>
+        }
+        @case ('y') {
+          <label class="field">Ligne <input type="number" [ngModel]="widget().layout.y + 1"
+              min="1" max="71" (ngModelChange)="move('y', $event === null ? null : $event - 1)"></label>
+        }
+        @case ('width') {
+          <label class="field">Largeur <input type="number" [ngModel]="widget().layout.width"
+              min="2" max="12" (ngModelChange)="move('width', $event)"></label>
+        }
+        @case ('height') {
+          <label class="field">Hauteur <input type="number" [ngModel]="widget().layout.height"
+              min="2" max="12" (ngModelChange)="move('height', $event)"></label>
+        }
+      }
+    }
+  </div>
+  @if (widget().kind === 'GAUGE' || widget().kind === 'SLIDER') {
+    <div class="grid grid-cols-2 gap-2">
+      <label class="field">Minimum
+        <input type="number" step="any" [ngModel]="widget().options.minimum"
+               (ngModelChange)="configuration({options:{...widget().options, minimum:$event}})">
+      </label>
+      <label class="field">Maximum
+        <input type="number" step="any" [ngModel]="widget().options.maximum"
+               (ngModelChange)="configuration({options:{...widget().options, maximum:$event}})">
+      </label>
+    </div>
+  }
+
+  @for (binding of widget().bindings; track $index; let idx = $index) {
+    <fieldset class="rounded-lg border border-slate-200 p-3 field-stack">
+      <legend class="px-1 text-sm font-semibold">
+        {{ binding.kind === 'COMMAND' ? 'Commande' : widget().kind === 'SWITCH' && idx === 1
+          ? 'Retour d’état' : widget().kind === 'LINE' ? 'Série ' + (idx + 1) : 'Source' }}
+      </legend>
+      <label class="field">Équipement
+        <select [ngModel]="binding.device_id" (ngModelChange)="changeDevice(idx,$event)"
+                [disabled]="widget().kind === 'SWITCH' && idx === 1">
+          <option value="">Sélectionner un équipement</option>
+          @for (source of sources(); track source.id) {
+            <option [value]="source.id">{{ source.name }}</option>
+          }
+        </select>
+      </label>
+      @if (binding.device_id && binding.kind !== 'DEVICE_STATUS') {
+        <label class="field">{{ binding.kind === 'COMMAND' ? 'Définition de commande' : 'Mesure' }}
+          <select [ngModel]="binding.definition_id ?? ''" (ngModelChange)="changeDefinition(idx,$event)">
+            <option value="">Sélectionner une définition</option>
+            @for (definition of options(binding); track definition.id) {
+              <option [value]="definition.id">{{ definition.label }}</option>
+            }
+          </select>
+        </label>
+        @if (!options(binding).length) { <p class="muted text-xs">Ce profil ne propose pas de définition compatible.</p> }
+      }
+      @if (binding.kind === 'COMMAND' && binding.definition_id) {
+        @if (widget().kind !== 'BUTTON') {
+          <label class="field">Paramètre contrôlé
+            <select [ngModel]="binding.parameter_key ?? ''" (ngModelChange)="setControl(idx,$event)">
+              <option value="">Sélectionner un paramètre</option>
+              @for (item of controlOptions(binding); track item.key) {
+                <option [value]="item.key">{{ item.label }}</option>
+              }
+            </select>
+          </label>
+        }
+        @for (parameter of parameters(binding); track parameter.key) {
+          @if (parameter.key !== binding.parameter_key) {
+            @switch (parameter.data_type) {
+              @case ('LOCATION') {
+                <label class="field">{{ parameter.label }} · latitude
+                  <input type="number" step="any" min="-90" max="90" [ngModel]="axis(binding,parameter.key,'lat')"
+                         (ngModelChange)="updateAxis(idx,parameter.key,'lat',$event)">
+                </label>
+                <label class="field">{{ parameter.label }} · longitude
+                  <input type="number" step="any" min="-180" max="180" [ngModel]="axis(binding,parameter.key,'lon')"
+                         (ngModelChange)="updateAxis(idx,parameter.key,'lon',$event)">
+                </label>
+              }
+              @case ('BOOLEAN') {
+                <label class="field">{{ parameter.label }}{{ parameter.required ? ' *' : '' }}
+                  <select [ngModel]="binding.parameters[parameter.key] ?? null" (ngModelChange)="setParameter(idx,parameter.key,$event)">
+                    <option [ngValue]="null">Sélectionner</option><option [ngValue]="true">Oui</option><option [ngValue]="false">Non</option>
+                  </select>
+                </label>
+              }
+              @case ('STRING') {
+                <label class="field">{{ parameter.label }}{{ parameter.required ? ' *' : '' }}
+                  @if (parameter.constraints.choices?.length) {
+                    <select [ngModel]="binding.parameters[parameter.key] ?? null" (ngModelChange)="setParameter(idx,parameter.key,$event)">
+                      <option [ngValue]="null">Sélectionner</option>
+                      @for (choice of parameter.constraints.choices; track choice) { <option [ngValue]="choice">{{ choice }}</option> }
+                    </select>
+                  } @else {
+                    <input [ngModel]="binding.parameters[parameter.key] ?? ''" (ngModelChange)="setParameter(idx,parameter.key,$event)"
+                           [attr.maxlength]="parameter.constraints.max_length ?? 1024">
+                  }
+                </label>
+              }
+              @default {
+                <label class="field">{{ parameter.label }}{{ parameter.required ? ' *' : '' }}
+                  <input type="number" [ngModel]="binding.parameters[parameter.key] ?? null"
+                         [attr.step]="parameter.data_type === 'INTEGER' ? 1 : 'any'"
+                         [attr.min]="parameter.constraints.minimum ?? null" [attr.max]="parameter.constraints.maximum ?? null"
+                         (ngModelChange)="setParameter(idx,parameter.key,$event)">
+                </label>
+              }
+            }
+          }
+        }
+      }
+      @if (idx > 0) {
+        <button pButton type="button" severity="secondary" [text]="true" (click)="remove(idx)">Retirer la liaison</button>
+      }
+    </fieldset>
+  }
+  @if ((widget().kind === 'LINE' && widget().bindings.length < 4) ||
+       (widget().kind === 'SWITCH' && widget().bindings.length === 1 && widget().bindings[0].device_id)) {
+    <button pButton type="button" severity="secondary" [outlined]="true" (click)="append()">
+      {{ widget().kind === 'LINE' ? 'Ajouter une série' : 'Ajouter une mesure d’état' }}
+    </button>
+  }
+  <button pButton type="button" severity="danger" [text]="true" class="self-start" (click)="removed.emit()">Retirer le widget</button>
+</div>

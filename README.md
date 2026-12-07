@@ -110,6 +110,12 @@ Dans le profil d’un équipement, définir une commande et ses paramètres. Dep
 
 Le Core applique la migration additive `0005_commands`. Le [simulateur de commandes](simulators/README.md) et la [recette du Sprint 4](docs/recipes/sprint-4.md) permettent de vérifier l’aller-retour. Voir aussi l’[ADR de distribution](docs/decisions/0004-command-dispatch-and-ack.md).
 
+## Dashboard Studio
+
+Le menu client **Tableaux de bord** permet de créer des vues privées et de les configurer sur une grille. Chaque widget se connecte à une mesure, à un état ou à une commande définie par le profil d’un équipement du client. Les mises à jour arrivent par notification WebSocket, avec une actualisation périodique en cas de déconnexion.
+
+L’API fournit `/api/v1/dashboards`, `/api/v1/dashboards/sources`, `/api/v1/dashboards/{id}/data` et l’envoi de commande par `/api/v1/dashboards/{id}/widgets/{widget_id}/command`. L’administration consulte les compteurs par `/api/v1/admin/dashboards`. La migration additive `0006_dashboard_studio` ajoute le stockage des tableaux. [Recette](docs/recipes/sprint-5.md) · [ADR](docs/decisions/0005-dashboard-studio.md)
+
 ## Vérifier le code
 
 Les commandes Python s’exécutent depuis la racine avec Python 3.12 et [uv](https://docs.astral.sh/uv/). Chaque application est testée dans son propre répertoire pour conserver l’isolation des deux paquets `app`.
@@ -122,7 +128,7 @@ uv run --locked --directory apps/protocol-gateway python -m pytest -q
 uv run --locked --directory apps/core-api alembic upgrade head --sql
 ```
 
-Le Core applique les migrations au démarrage Docker. La chaîne Alembic relie `0001_foundation`, `0002_identity_profiles`, `0003_device_management`, `0004_telemetry` et `0005_commands`. Les tests d’identité peuvent utiliser PostgreSQL en renseignant `WE_CONNECT_TEST_DATABASE_URL` vers une base de test. Chaque test PostgreSQL crée un schéma isolé. Les scénarios concurrents sont exécutés avec PostgreSQL.
+Le Core applique les migrations au démarrage Docker. La chaîne Alembic relie `0001_foundation`, `0002_identity_profiles`, `0003_device_management`, `0004_telemetry`, `0005_commands` et `0006_dashboard_studio`. Les tests d’identité peuvent utiliser PostgreSQL en renseignant `WE_CONNECT_TEST_DATABASE_URL` vers une base de test. Chaque test PostgreSQL crée un schéma isolé. Les scénarios concurrents sont exécutés avec PostgreSQL.
 
 Pour le frontend, utiliser Node.js 22.16.0 et npm 11.10.0, puis exécuter les commandes suivantes.
 

@@ -1,0 +1,126 @@
+<div class="studio-shell">
+  <a class="studio-back" routerLink="/tableaux"><i class="pi pi-arrow-left" aria-hidden="true"></i> Tableaux de bord</a>
+  @if (board(); as draft) {
+    <header class="studio-top">
+      <div class="studio-title">
+        <h1>{{ draft.name }}</h1>
+        @if (!editing() && draft.description) { <p>{{ draft.description }}</p> }
+      </div>
+      <div class="studio-tools">
+        @if (editing()) {
+          <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="saving()" (click)="cancel()">Annuler</button>
+          <button pButton type="button" [loading]="saving()" (click)="save()">
+            <i pButtonIcon class="pi pi-save" aria-hidden="true"></i><span pButtonLabel>Enregistrer</span>
+          </button>
+        } @else {
+          <span class="studio-live" role="status"><i class="pi" aria-hidden="true" [class.pi-circle-fill]="connected()" [class.pi-sync]="!connected()"></i>
+            {{ connected() ? 'Temps réel' : 'Actualisation périodique' }}</span>
+          <button pButton type="button" severity="secondary" [outlined]="true" (click)="edit()">
+            <i pButtonIcon class="pi pi-pencil" aria-hidden="true"></i><span pButtonLabel>Modifier</span>
+          </button>
+          <button pButton type="button" severity="danger" [text]="true"
+                  aria-label="Supprimer le tableau" (click)="removing.set(true)"><i pButtonIcon class="pi pi-trash" aria-hidden="true"></i></button>
+        }
+      </div>
+    </header>
+    @if (notice()) { <p class="feedback success" role="status">{{ notice() }}</p> }
+    @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
+    @if (removing()) {
+      <section class="form-card field-stack" aria-label="Supprimer le tableau">
+        <p>Supprimer « {{ draft.name }} » et sa disposition ?</p>
+        <div class="form-actions">
+          <button pButton type="button" severity="danger" [loading]="saving()" (click)="delete()">Confirmer la suppression</button>
+          <button pButton type="button" severity="secondary" [text]="true" (click)="removing.set(false)">Annuler</button>
+        </div>
+      </section>
+    }
+    @if (action(); as pending) {
+      <section class="form-card field-stack" aria-label="Confirmer la commande">
+        <p>Envoyer « {{ pending.widget.title }} » à {{ dataFor(pending.widget)[0]?.device_name }} ?</p>
+        <div class="form-actions">
+          <button pButton type="button" [loading]="executing()" (click)="execute()">Confirmer la commande</button>
+          <button pButton type="button" severity="secondary" [text]="true" [disabled]="executing()" (click)="action.set(null)">Annuler</button>
+        </div>
+      </section>
+    }
+    <div class="studio-body" [class.editing]="editing()">
+      @if (editing()) {
+        <aside class="studio-panel studio-palette" aria-label="Palette de widgets">
+          <h2>Widgets</h2>
+          <div class="studio-palette-list">
+            @for (choice of palette; track choice.kind) {
+              <button class="studio-choice" type="button" [draggable]="true" (dragstart)="drag($event,choice.kind)"
+                      (click)="add(choice.kind)" [attr.aria-label]="'Ajouter ' + choice.label">
+                <i class="pi" [class]="choice.icon" aria-hidden="true"></i><span>{{ choice.label }}</span>
+              </button>
+            }
+          </div>
+        </aside>
+      }
+      <section class="studio-stage" aria-label="Grille du tableau">
+        @if (editing()) {
+          <div class="studio-stage-top"><h2>Disposition</h2></div>
+        }
+        <gridster [options]="options()">
+          @for (item of items(); track item.widgetId) {
+            @if (widgets().get(item.widgetId); as widget) {
+              <gridster-item [item]="item" [attr.data-widget-id]="widget.id">
+                <article class="studio-card" [class.selected]="editing() && selected() === widget.id">
+                  <div class="studio-card-header" [class.studio-handle]="editing()">
+                    <h3>{{ widget.title }}</h3>
+                    @if (editing()) {
+                      <button type="button" class="studio-select" [attr.aria-label]="'Configurer ' + widget.title"
+                              [attr.aria-pressed]="selected() === widget.id" (click)="selected.set(widget.id)">
+                        <i class="pi pi-sliders-v" aria-hidden="true"></i>
+                      </button>
+                    }
+                  </div>
+                  <wc-widget-tile [widget]="widget" [readings]="dataFor(widget)" [editing]="editing()"
+                                  [blocked]="action() !== null" (trigger)="prepare(widget,$event)" />
+                </article>
+              </gridster-item>
+            }
+          }
+        </gridster>
+        @if (!draft.widgets.length) {
+          <div class="studio-empty">
+            <i class="pi pi-th-large" aria-hidden="true"></i>
+            <p>{{ editing() ? 'Glissez ou sélectionnez un widget dans la palette.' : 'Ce tableau ne contient aucun widget.' }}</p>
+          </div>
+        }
+      </section>
+      @if (editing()) {
+        <aside class="studio-panel studio-inspector field-stack" aria-label="Propriétés">
+          <h2>Propriétés</h2>
+          @if (active(); as widget) {
+            <div class="field-stack">
+              <form (submit)="$event.preventDefault(); searchSources()">
+                <div class="field">
+                  <label for="studio-device-search">Rechercher un équipement</label>
+                  <span class="studio-source-search"><input id="studio-device-search" type="search" [ngModel]="sourceQuery()" name="source"
+                      (ngModelChange)="sourceQuery.set($event)"><button pButton type="submit" severity="secondary"
+                      [outlined]="true" aria-label="Rechercher"><i pButtonIcon class="pi pi-search" aria-hidden="true"></i></button></span>
+                </div>
+              </form>
+              <wc-widget-properties [widget]="widget" [sources]="sources()" (changed)="update($event)"
+                                    (moved)="reposition(widget.id,$event)" (removed)="removeWidget(widget.id)" />
+              <button pButton type="button" severity="secondary" [text]="true" (click)="selected.set('')">Propriétés du tableau</button>
+            </div>
+          } @else {
+            <label class="field">Nom du tableau
+              <input maxlength="100" [ngModel]="draft.name" (ngModelChange)="modify({name:$event})">
+            </label>
+            <label class="field">Description
+              <textarea rows="3" maxlength="500" [ngModel]="draft.description"
+                        (ngModelChange)="modify({description:$event})"></textarea>
+            </label>
+          }
+        </aside>
+      }
+    </div>
+  } @else if (error()) {
+    <p class="feedback error" role="alert">{{ error() }}</p>
+  } @else {
+    <p role="status">Chargement du tableau…</p>
+  }
+</div>

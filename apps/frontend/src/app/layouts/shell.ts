@@ -31,10 +31,16 @@ import { Identity, errorMessage } from '../core/identity';
               <a routerLink="/administration/equipements" routerLinkActive="active" ariaCurrentWhenActive="page">
                 <i class="pi pi-list" aria-hidden="true"></i> Inventaire des équipements
               </a>
+              <a routerLink="/administration/tableaux" routerLinkActive="active" ariaCurrentWhenActive="page">
+                <i class="pi pi-th-large" aria-hidden="true"></i> Supervision des tableaux
+              </a>
               <a routerLink="/administration/protocoles" routerLinkActive="active" ariaCurrentWhenActive="page">
                 <i class="pi pi-sitemap" aria-hidden="true"></i> Protocoles
               </a>
             } @else {
+              <a routerLink="/tableaux" routerLinkActive="active" ariaCurrentWhenActive="page">
+                <i class="pi pi-th-large" aria-hidden="true"></i> Tableaux de bord
+              </a>
               <a routerLink="/equipements" routerLinkActive="active" ariaCurrentWhenActive="page">
                 <i class="pi pi-list" aria-hidden="true"></i> Mes équipements
               </a>

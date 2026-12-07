@@ -205,4 +205,26 @@ Les Sprints 2 et 3 ont été publiés sur leurs branches GitHub respectives aux 
 | Chromium | Playwright, Angular et API sur la pile isolée | Envoi depuis la fiche, états **En attente**, **Transmise**, **Confirmée** et affichage à 375 px. |
 | Console et routes locales | `docker compose --profile dev up -d --build --wait --wait-timeout 180`, `ps`, requêtes HTTP, contrôle OpenAPI | Huit conteneurs sains. Page de connexion en **200**, accès non authentifié aux commandes en **401**, route interne via Nginx en **404**. Les 2 comptes, 3 profils, 4 équipements et 37 mesures de démonstration sont toujours présents. |
 
-Le Sprint 4 tourne sur [WEConnect](http://127.0.0.1:18080/connexion) et reste sur sa branche locale pour la revue. Le prochain lot de la roadmap est le Dashboard Studio.
+Le Sprint 4 a été déployé sur [WEConnect](http://127.0.0.1:18080/connexion). Le Dashboard Studio fait l’objet du Sprint 5.
+
+## 7 décembre 2026 · Sprint 5 — Dashboard Studio
+
+Branche de livraison `feature/sprint-5-dashboard-studio`. Elle prolonge le Sprint 4, dont un instantané local a été conservé.
+
+- Espace client avec création, édition, lecture et suppression des tableaux. L’éditeur conserve la grille, les tailles, les titres, les paramètres et les liaisons. Huit widgets sont disponibles, dont la carte GPS avec fond mondial local.
+- Mesures et états lus depuis le Core. Notifications WebSocket étendues au tableau, avec relecture HTTP filtrée par propriétaire et actualisation périodique. Envoi confirmé depuis les widgets de commande, contrôle de la révision et acquittements du circuit IoT existant.
+- Espace administrateur avec comptage des tableaux, widgets et propriétaires. Migration additive `0006_dashboard_studio` et contrat OpenAPI Core **0.6.0**.
+- Voir la [recette du Sprint 5](recipes/sprint-5.md) et l’[ADR Dashboard Studio](decisions/0005-dashboard-studio.md).
+
+| Vérification | Commande ou méthode | Résultat |
+|---|---|---|
+| Contrôles de code et build | `ruff check .`, `ruff format --check .`, `npm run build` | Ruff conforme et build Angular réussi. Le chargement initial représente **485,48 kB**. |
+| Tests automatisés | `python -m pytest -q --tb=short` pour le Core, `python -m pytest -q` pour le Gateway | **49 réussites sur PostgreSQL 17.10**, **11 réussites Gateway**. |
+| Alembic | `upgrade head`, `check`, `downgrade 0005_commands`, `upgrade head`, `current --check-heads` | Aller-retour réussi sur une base jetable. Tête `0006_dashboard_studio` vérifiée aussi sur la pile locale. |
+| Intégration Docker | `python tests/integration/Test-Telemetry.py`, `python tests/integration/Test-Commands.py` | Recettes HTTP et MQTT réussies sur une pile isolée. Télémétrie, isolation, ACK, idempotence et expiration vérifiés. |
+| Chromium | Playwright, build Angular et services réels sur la pile isolée | Huit widgets configurés. Dépôt depuis la palette, déplacement, redimensionnement, sauvegarde, rechargement, suppression, rendu des courbes, jauges et positions GPS, mise à jour WebSocket et envoi des trois types de commandes contrôlés. Lecture à 375 px, compteurs ADMIN, tableau privé refusé à l’administrateur et contrat OpenAPI 0.6.0 vérifiés. |
+| Déploiement local | `docker compose --profile dev up -d --build --wait --wait-timeout 180`, `ps`, requêtes HTTP, comptage PostgreSQL | Huit conteneurs WEConnect sains. Interface et fond mondial en **200**, API privée sans session en **401**, route interne en **404**. La base locale conserve **1 administrateur, 1 client, 3 profils, 4 équipements et 37 mesures**. |
+
+Accès locaux · [Connexion](http://127.0.0.1:18080/connexion), [tableaux client](http://127.0.0.1:18080/tableaux), [supervision administrateur](http://127.0.0.1:18080/administration/tableaux) et [Mailpit](http://127.0.0.1:18025/). Le broker MQTT écoute sur `127.0.0.1:11883`. La pile Docker isolée a été arrêtée après les tests.
+
+Aucun blocage ouvert. Le fond cartographique est à l’échelle mondiale. La recette utilisateur a été validée le 7 décembre 2026. Le prochain lot de la roadmap porte sur les règles ECA et les notifications.

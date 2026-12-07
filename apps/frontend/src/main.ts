@@ -51,6 +51,25 @@ bootstrapApplication(App, {
             loadComponent: () => import('./app/features/identity/clients-page').then(m => m.ClientsPage),
           },
           {
+            path: 'tableaux',
+            canActivate: [clientOnly],
+            title: 'WEConnect | Tableaux de bord',
+            loadComponent: () => import('./app/features/dashboards/dashboard-home').then(m => m.DashboardHome),
+          },
+          {
+            path: 'tableaux/:id',
+            canActivate: [clientOnly],
+            title: 'WEConnect | Dashboard Studio',
+            loadComponent: () => import('./app/features/dashboards/dashboard-studio').then(m => m.DashboardStudio),
+          },
+          {
+            path: 'administration/tableaux',
+            canActivate: [adminOnly],
+            data: {admin: true},
+            title: 'WEConnect | Supervision des tableaux',
+            loadComponent: () => import('./app/features/dashboards/dashboard-home').then(m => m.DashboardHome),
+          },
+          {
             path: 'equipements/ajouter',
             canActivate: [clientOnly],
             title: 'WEConnect | Ajouter un équipement',

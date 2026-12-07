@@ -3,6 +3,7 @@ from json import dumps
 from uuid import uuid4
 
 from fastapi import HTTPException
+from pydantic import JsonValue
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from weconnect_contracts.commands import (
@@ -63,6 +64,19 @@ def updated(db: AsyncSession, command: Command, now: datetime) -> None:
     )
 
 
+def validate_parameters(definition: CommandDefinition, parameters: dict[str, JsonValue]) -> None:
+    checked_parameters = (ParameterInput.model_validate(entry) for entry in definition.parameters)
+    rules = {param.key: param for param in checked_parameters}
+    if parameters.keys() - rules.keys():
+        raise HTTPException(422, "Des paramètres sont inconnus pour cette commande.")
+    for key, rule in rules.items():
+        if key not in parameters:
+            if rule.required:
+                raise HTTPException(422, f"Le paramètre {key} est requis.")
+        elif not value_matches(parameters[key], rule.data_type, rule.constraints.model_dump()):
+            raise HTTPException(422, f"Le paramètre {key} ne respecte pas sa définition.")
+
+
 async def create(db: AsyncSession, device: Device, owner: User, body: CommandCreate) -> Command:
     if body.request_id is not None:
         existing = await db.scalar(
@@ -96,16 +110,7 @@ async def create(db: AsyncSession, device: Device, owner: User, body: CommandCre
     )
     if definition is None:
         raise HTTPException(404, "Commande absente de la version du profil.")
-    checked_parameters = (ParameterInput.model_validate(entry) for entry in definition.parameters)
-    rules = {param.key: param for param in checked_parameters}
-    if body.parameters.keys() - rules.keys():
-        raise HTTPException(422, "Des paramètres sont inconnus pour cette commande.")
-    for key, rule in rules.items():
-        if key not in body.parameters:
-            if rule.required:
-                raise HTTPException(422, f"Le paramètre {key} est requis.")
-        elif not value_matches(body.parameters[key], rule.data_type, rule.constraints.model_dump()):
-            raise HTTPException(422, f"Le paramètre {key} ne respecte pas sa définition.")
+    validate_parameters(definition, body.parameters)
 
     now = datetime.now(UTC)
     command = Command(
