@@ -228,3 +228,31 @@ Branche de livraison `feature/sprint-5-dashboard-studio`. Elle prolonge le Sprin
 Accès locaux · [Connexion](http://127.0.0.1:18080/connexion), [tableaux client](http://127.0.0.1:18080/tableaux), [supervision administrateur](http://127.0.0.1:18080/administration/tableaux) et [Mailpit](http://127.0.0.1:18025/). Le broker MQTT écoute sur `127.0.0.1:11883`. La pile Docker isolée a été arrêtée après les tests.
 
 Aucun blocage ouvert. Le fond cartographique est à l’échelle mondiale. La recette utilisateur a été validée le 7 décembre 2026. Le prochain lot de la roadmap porte sur les règles ECA et les notifications.
+
+## 7 décembre 2026 · Sprint 6 — Automation Studio
+
+La branche `feature/sprint-6-automation-studio` prolonge le Sprint 5 publié au commit `3797776`.
+
+- Éditeur **QUAND / SI / ALORS** avec mesures typées du profil, conditions ET/OU et plusieurs actions. Activation explicite, réarmement après une mesure fausse, temporisation et déduplication des exécutions. Dry Run avec résultat par condition, sans mutation ni envoi.
+- Traitement du flux Redis `telemetry.validated`, commande interprotocole par le circuit d’ACK du Sprint 4, historique de la configuration et des résultats par action. Isolation par propriétaire, statut du compte réévalué avant exécution et mise en pause des règles concernées lors d’un archivage ou d’une suspension.
+- Alertes internes via WebSocket, compteur et état lu/non lu. E-mails SMTP vers l’adresse attestée par l’administrateur, avec trois tentatives au plus, traçage des résultats et arrêt en cas d’incertitude. La recette SMTP utilise Mailpit.
+- Migration additive `0007_automation`, contrat OpenAPI Core **0.7.0** et supervision des compteurs de règles. [Recette](recipes/sprint-6.md) · [ADR](decisions/0006-automation-studio.md)
+
+| Vérification | Commandes ou méthode | Résultat |
+|---|---|---|
+| Validation et build | `ruff check .`, `ruff format --check .`, `git diff --check`, `docker compose --profile dev config --quiet`, `npm run build` dans l’image | Conformes. Build Angular initial de **488,45 kB**. |
+| Suite Core et Gateway | `python -m pytest -q --tb=short` sur PostgreSQL 17.10 et `python -m pytest -q` dans le Gateway | **52 tests Core** et **11 tests Gateway** réussis. Les cas d’automatisation vérifient aussi les effets du renommage, les erreurs SMTP et l’isolement. |
+| Migrations | Montée depuis la fondation, `alembic check`, retour à `0006_dashboard_studio`, remontée | Réussis sur PostgreSQL jetable. La pile locale est à `0007_automation`. |
+| Intégration Docker | `python tests/integration/Test-Automation.py`, `Test-Telemetry.py`, `Test-Commands.py` | Mesure MQTT → règle → commande HTTP acquittée, alerte WebSocket, Mailpit, accès inter-comptes refusé, réarmement et déduplication vérifiés. Recettes HTTP et MQTT précédentes réussies. |
+| Chromium | Playwright sur la pile isolée | Création no-code, Dry Run, activation, alerte, lecture à 375 px, historique, mise en pause et supervision agrégée. Recette du Dashboard Studio également réussie. |
+| Déploiement local | `docker compose --profile dev up -d --build --wait --wait-timeout 180`, `alembic current --check-heads`, HTTP, comptage PostgreSQL | Huit services sains. Pages en **200**, API privée sans session en **401**, sonde interne via Nginx en **404**. Les **2 comptes, 3 profils, 4 équipements, 37 mesures et 1 tableau** du client ont été conservés. |
+
+[Automatisations](http://127.0.0.1:18080/regles) · [Notifications](http://127.0.0.1:18080/notifications) · [Supervision](http://127.0.0.1:18080/administration/regles) · [Mailpit](http://127.0.0.1:18025/)
+
+La recette utilisateur du Sprint 6 a été validée le 7 décembre 2026. Le SMTP externe reste à vérifier avec le serveur et les adresses de l’environnement cible. La suite de la roadmap prévoit l’intégration des scénarios de démonstration.
+
+### Correctif de session entre onglets
+
+Le rechargement d’un onglet client pouvait restaurer la session administrateur ouverte entre-temps. Le navigateur partageait le cookie de renouvellement entre les deux connexions. Une connexion de la console possède désormais un identifiant aléatoire conservé par l’onglet. Le serveur utilise cet identifiant pour sélectionner son cookie HttpOnly. Le jeton d’accès reste en mémoire et la rotation du renouvellement reste gérée par le Core. Les onglets ouverts avant le correctif nécessitent une reconnexion.
+
+Chromium a reproduit le basculement avant correction. Après correction, la recette a vérifié les deux rôles dans la même fenêtre, les rechargements simultanés, une réponse authentifiée du centre Notifications et la déconnexion isolée. Les **20 tests ciblés** sur SQLite couvrant l’identité, les règles et les tableaux ont réussi, ainsi que les **18 tests d’identité et de concurrence** sur PostgreSQL. La console locale a été redéployée avec `docker compose -p weconnect --profile dev up -d --no-build --wait --wait-timeout 120`. Les huit services sont sains et les comptes, équipements et la règle du client sont présents.

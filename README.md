@@ -48,6 +48,8 @@ Les utilisateurs modifient leurs coordonnées et leur mot de passe dans **Mon co
 
 Le JWT d’accès est conservé en mémoire dans Angular et expire au bout de 15 minutes. Le cookie HttpOnly et SameSite strict porte un jeton de renouvellement opaque dont seul le condensat est conservé en base. La rotation conserve une échéance absolue de sept jours et un rejeu révoque la famille de sessions. Le serveur vérifie le compte et l’état de la session sur chaque route protégée. Les appels à `/auth/login`, `/auth/refresh` et `/auth/logout` utilisent l’en-tête `Origin` correspondant à l’origine de la console. L’origine de développement Angular par défaut est `http://127.0.0.1:4200`.
 
+La console envoie `X-WEConnect-Session` pour sélectionner le cookie de renouvellement de la connexion ouverte dans l’onglet. `sessionStorage` conserve uniquement l’identifiant de sélection, tandis que le cookie reste HttpOnly. Client et administrateur peuvent ainsi garder leurs connexions dans deux onglets du même navigateur. Les appels API sans cet en-tête utilisent le cookie historique. Après déploiement de ce changement, se reconnecter dans les onglets ouverts avant la mise à jour.
+
 La configuration HTTP locale permet un cookie sans attribut Secure sur `127.0.0.1`. Pour servir l’API via une terminaison TLS, définir `WE_CONNECT_APP_ORIGIN` sur l’origine HTTPS et `WE_CONNECT_SESSION_COOKIE_SECURE=true`. Les clés locales demeurent dans `.env`. Les mots de passe utilisateurs sont stockés sous forme Argon2id.
 
 La page de connexion dispose de sa propre mise en page. Les administrateurs accèdent à **Supervision technique** depuis leur espace. Le Core vérifie le rôle ADMIN et la session pour l’agrégat `GET /api/v1/admin/health` et pour le téléchargement depuis `GET /api/v1/openapi.json`. Le navigateur transmet le JWT dans l’en-tête `Authorization`. Docker continue d’appeler les sondes directement dans les conteneurs.
@@ -116,6 +118,12 @@ Le menu client **Tableaux de bord** permet de créer des vues privées et de les
 
 L’API fournit `/api/v1/dashboards`, `/api/v1/dashboards/sources`, `/api/v1/dashboards/{id}/data` et l’envoi de commande par `/api/v1/dashboards/{id}/widgets/{widget_id}/command`. L’administration consulte les compteurs par `/api/v1/admin/dashboards`. La migration additive `0006_dashboard_studio` ajoute le stockage des tableaux. [Recette](docs/recipes/sprint-5.md) · [ADR](docs/decisions/0005-dashboard-studio.md)
 
+## Automation Studio
+
+Le menu **Automatisations** permet de définir un déclencheur, des conditions ET/OU et des actions de commande, d’alerte interne ou d’e-mail. Une règle est en pause à sa création. Le Dry Run explique la décision et l’historique expose les résultats des exécutions réelles. Les alertes internes restent dans le centre **Notifications** du propriétaire. L’administration consulte uniquement les compteurs de règles.
+
+Les routes client sont `/api/v1/rules`, `/api/v1/rules/{id}/dry-run`, `/api/v1/rules/{id}/executions` et `/api/v1/notifications`. Le contrat OpenAPI Core est en version **0.7.0**. Configurez un SMTP externe avec STARTTLS et une adresse du client attestée par l’administrateur pour tester une livraison hors Mailpit. [Recette](docs/recipes/sprint-6.md) · [ADR](docs/decisions/0006-automation-studio.md)
+
 ## Vérifier le code
 
 Les commandes Python s’exécutent depuis la racine avec Python 3.12 et [uv](https://docs.astral.sh/uv/). Chaque application est testée dans son propre répertoire pour conserver l’isolation des deux paquets `app`.
@@ -128,7 +136,7 @@ uv run --locked --directory apps/protocol-gateway python -m pytest -q
 uv run --locked --directory apps/core-api alembic upgrade head --sql
 ```
 
-Le Core applique les migrations au démarrage Docker. La chaîne Alembic relie `0001_foundation`, `0002_identity_profiles`, `0003_device_management`, `0004_telemetry`, `0005_commands` et `0006_dashboard_studio`. Les tests d’identité peuvent utiliser PostgreSQL en renseignant `WE_CONNECT_TEST_DATABASE_URL` vers une base de test. Chaque test PostgreSQL crée un schéma isolé. Les scénarios concurrents sont exécutés avec PostgreSQL.
+Le Core applique les migrations au démarrage Docker. La chaîne Alembic relie `0001_foundation`, `0002_identity_profiles`, `0003_device_management`, `0004_telemetry`, `0005_commands`, `0006_dashboard_studio` et `0007_automation`. Les tests d’identité peuvent utiliser PostgreSQL en renseignant `WE_CONNECT_TEST_DATABASE_URL` vers une base de test. Chaque test PostgreSQL crée un schéma isolé. Les scénarios concurrents sont exécutés avec PostgreSQL.
 
 Pour le frontend, utiliser Node.js 22.16.0 et npm 11.10.0, puis exécuter les commandes suivantes.
 

@@ -28,6 +28,9 @@
         </div>
         @if (item !== 'create') { <p class="muted">Suspendre le compte révoque ses sessions.</p> }
         @if (editError()) { <p class="feedback error" role="alert">{{ editError() }}</p> }
+        <label class="inline-flex items-center gap-2">
+          <input type="checkbox" formControlName="email_verified"> Adresse e-mail vérifiée auprès du client
+        </label>
         <div class="form-actions">
           <button pButton type="submit" [loading]="saving()">Enregistrer</button>
           <button pButton type="button" severity="secondary" [outlined]="true" (click)="open(null)" [disabled]="saving()">Annuler</button>

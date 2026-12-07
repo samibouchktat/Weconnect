@@ -10,6 +10,7 @@ from app.modules.audit import record_audit
 from app.modules.auth.dependencies import AdminUser
 from app.modules.auth.security import hash_password
 from app.modules.auth.sessions import lock_user, revoke_sessions
+from app.modules.rules.service import pause_owner
 from app.modules.users.models import AccountStatus, Role, User
 from app.modules.users.schemas import ClientCreate, ClientPatch, UserView
 
@@ -41,6 +42,7 @@ async def search_clients(
 async def create_client(payload: ClientCreate, db: DatabaseSession, _admin: AdminUser) -> UserView:
     user = User(
         email=payload.email,
+        email_verified=payload.email_verified,
         first_name=payload.first_name,
         last_name=payload.last_name,
         password_hash=await hash_password(payload.password),
@@ -72,10 +74,13 @@ async def edit_client(
         raise HTTPException(404, "Compte client introuvable.")
     updates = payload.model_dump(exclude_unset=True)
     status_changed = "status" in updates and updates["status"] != user.status
-    if updates.get("status") == AccountStatus.SUSPENDED or (
-        "email" in updates and updates["email"] != user.email
-    ):
+    email_changed = "email" in updates and updates["email"] != user.email
+    if updates.get("status") == AccountStatus.SUSPENDED or email_changed:
         await revoke_sessions(db, user.id)
+    if email_changed and "email_verified" not in updates:
+        user.email_verified = False
+    if updates.get("status") == AccountStatus.SUSPENDED:
+        await pause_owner(db, user.id)
     for field, value in updates.items():
         setattr(user, field, value)
     if updates:

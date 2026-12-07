@@ -12,8 +12,10 @@ from app.modules.dashboards import models as dashboard_models  # noqa: F401
 from app.modules.device_credentials import models as credential_models  # noqa: F401
 from app.modules.device_profiles import models as profile_models  # noqa: F401
 from app.modules.devices import models as device_models  # noqa: F401
+from app.modules.notifications import models as notification_models  # noqa: F401
 from app.modules.outbox import OutboxEvent  # noqa: F401
 from app.modules.protocols import models as protocol_models  # noqa: F401
+from app.modules.rules import models as rule_models  # noqa: F401
 from app.modules.telemetry import models as telemetry_models  # noqa: F401
 from app.modules.users import models as user_models  # noqa: F401
 

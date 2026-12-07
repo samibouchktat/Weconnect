@@ -1,5 +1,6 @@
 from datetime import UTC, datetime, timedelta
 from json import dumps
+from typing import Literal
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -77,7 +78,14 @@ def validate_parameters(definition: CommandDefinition, parameters: dict[str, Jso
             raise HTTPException(422, f"Le paramètre {key} ne respecte pas sa définition.")
 
 
-async def create(db: AsyncSession, device: Device, owner: User, body: CommandCreate) -> Command:
+async def create(
+    db: AsyncSession,
+    device: Device,
+    owner: User,
+    body: CommandCreate,
+    *,
+    source: Literal["MANUAL", "AUTOMATION"] = "MANUAL",
+) -> Command:
     if body.request_id is not None:
         existing = await db.scalar(
             select(Command).where(
@@ -124,7 +132,7 @@ async def create(db: AsyncSession, device: Device, owner: User, body: CommandCre
         command_label=definition.label,
         parameters=body.parameters,
         status=State.PENDING,
-        source="MANUAL",
+        source=source,
         created_at=now,
         expires_at=now + timedelta(seconds=body.expires_in),
     )

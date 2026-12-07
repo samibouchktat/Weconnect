@@ -4,13 +4,17 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 
 from app.core.health import create_service
+from app.core.settings import Settings
 from app.workers.commands import consume as consume_commands
+from app.workers.notifications import consume as consume_notifications
 from app.workers.outbox import relay_loop
+from app.workers.rules import consume as consume_rules
 from app.workers.telemetry import consume
 
 
 def create_app() -> FastAPI:
-    app = create_service("core-worker")
+    settings = Settings()
+    app = create_service("core-worker", settings=settings)
     original_lifespan = app.router.lifespan_context
 
     @asynccontextmanager
@@ -21,6 +25,10 @@ def create_app() -> FastAPI:
                 asyncio.create_task(relay_loop(resources.database, resources.redis)),
                 asyncio.create_task(consume(resources.database, resources.redis)),
                 asyncio.create_task(consume_commands(resources.database, resources.redis)),
+                asyncio.create_task(consume_rules(resources.database, resources.redis)),
+                asyncio.create_task(
+                    consume_notifications(resources.database, settings, resources.redis)
+                ),
             ]
             try:
                 yield

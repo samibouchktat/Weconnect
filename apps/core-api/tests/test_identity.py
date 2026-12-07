@@ -247,3 +247,44 @@ def test_expired_signed_access_token_is_rejected(app_client):
         ).status_code
         == 401
     )
+
+
+def test_browser_scopes_isolate_login_refresh_and_logout(app_client):
+    scope_header = "X-WEConnect-Session"
+    client_scope, admin_scope = uuid4(), uuid4()
+    client_headers = {scope_header: str(client_scope)}
+    admin_headers = {scope_header: str(admin_scope)}
+    client = app_client.post(
+        "/api/v1/auth/login",
+        headers=client_headers,
+        json={"email": CLIENT, "password": PASSWORD},
+    )
+    admin = app_client.post(
+        "/api/v1/auth/login",
+        headers=admin_headers,
+        json={"email": ADMIN, "password": PASSWORD},
+    )
+    assert client.status_code == admin.status_code == 200
+    assert client.cookies.get(f"{COOKIE}_{client_scope.hex}")
+    assert admin.cookies.get(f"{COOKIE}_{admin_scope.hex}")
+    assert "httponly" in admin.headers["set-cookie"].lower()
+
+    # A scoped request cannot fall back to the shared API cookie.
+    assert login(app_client, ADMIN).status_code == 200
+    missing = app_client.post("/api/v1/auth/refresh", headers={scope_header: str(uuid4())})
+    assert missing.status_code == 401
+    malformed = app_client.post("/api/v1/auth/refresh", headers={scope_header: "invalid"})
+    assert malformed.status_code == 422
+
+    renewed_client = app_client.post("/api/v1/auth/refresh", headers=client_headers)
+    renewed_admin = app_client.post("/api/v1/auth/refresh", headers=admin_headers)
+    assert renewed_client.json()["user"]["role"] == "CLIENT"
+    assert renewed_admin.json()["user"]["role"] == "ADMIN"
+    assert app_client.post("/api/v1/auth/logout", headers=client_headers).status_code == 204
+    assert app_client.post("/api/v1/auth/refresh", headers=client_headers).status_code == 401
+    assert app_client.get("/api/v1/auth/me", headers=bearer(renewed_client)).status_code == 401
+    assert app_client.get("/api/v1/auth/me", headers=bearer(renewed_admin)).status_code == 200
+    assert (
+        app_client.post("/api/v1/auth/refresh", headers=admin_headers).json()["user"]["role"]
+        == "ADMIN"
+    )

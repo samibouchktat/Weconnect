@@ -51,6 +51,25 @@ bootstrapApplication(App, {
             loadComponent: () => import('./app/features/identity/clients-page').then(m => m.ClientsPage),
           },
           {
+            path: 'regles',
+            canActivate: [clientOnly],
+            title: 'WEConnect | Automation Studio',
+            loadComponent: () => import('./app/features/automation/rules-page').then(m => m.RulesPage),
+          },
+          {
+            path: 'notifications',
+            canActivate: [clientOnly],
+            title: 'WEConnect | Notifications',
+            loadComponent: () => import('./app/features/automation/notifications-page').then(m => m.NotificationsPage),
+          },
+          {
+            path: 'administration/regles',
+            canActivate: [adminOnly],
+            data: {admin:true},
+            title: 'WEConnect | Supervision des règles',
+            loadComponent: () => import('./app/features/automation/rules-page').then(m => m.RulesPage),
+          },
+          {
             path: 'tableaux',
             canActivate: [clientOnly],
             title: 'WEConnect | Tableaux de bord',

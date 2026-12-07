@@ -1,8 +1,8 @@
 from datetime import UTC, datetime
 from typing import Annotated
 
-from fastapi import APIRouter, Cookie, Depends, HTTPException, Request, Response
-from pydantic import BaseModel, SecretStr
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
+from pydantic import UUID4, BaseModel, SecretStr
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 
@@ -30,7 +30,7 @@ from app.modules.users.schemas import (
 router = APIRouter(prefix="/auth", tags=["Identité"])
 COOKIE = "weconnect_refresh"
 COOKIE_PATH = "/api/v1/auth"
-RefreshCookie = Annotated[str | None, Cookie(alias=COOKIE)]
+SessionScope = Annotated[UUID4 | None, Header(alias="X-WEConnect-Session")]
 browser_write = [Depends(require_same_origin)]
 
 
@@ -51,11 +51,19 @@ class AccessResponse(BaseModel):
     user: UserView
 
 
+def cookie_name(scope: UUID4 | None) -> str:
+    return f"{COOKIE}_{scope.hex}" if scope else COOKIE
+
+
 def set_refresh_cookie(
-    response: Response, settings: SecurityConfig, token: str, expires_at: datetime
+    response: Response,
+    settings: SecurityConfig,
+    token: str,
+    expires_at: datetime,
+    scope: UUID4 | None,
 ) -> None:
     response.set_cookie(
-        COOKIE,
+        cookie_name(scope),
         token,
         max_age=max(0, int((utc(expires_at) - datetime.now(UTC)).total_seconds())),
         path=COOKIE_PATH,
@@ -65,9 +73,13 @@ def set_refresh_cookie(
     )
 
 
-def clear_refresh_cookie(response: Response, settings: SecurityConfig) -> None:
+def clear_refresh_cookie(
+    response: Response,
+    settings: SecurityConfig,
+    scope: UUID4 | None,
+) -> None:
     response.delete_cookie(
-        COOKIE,
+        cookie_name(scope),
         path=COOKIE_PATH,
         secure=settings.session_cookie_secure,
         httponly=True,
@@ -82,6 +94,7 @@ async def login(
     response: Response,
     db: DatabaseSession,
     settings: SecurityConfig,
+    scope: SessionScope = None,
 ) -> AccessResponse:
     await limit_credentials(request, payload.email)
     user = await db.scalar(select(User).where(User.email == payload.email).with_for_update())
@@ -92,7 +105,7 @@ async def login(
     raw_token, session = new_session(db, user.id)
     record_audit(db, actor_id=user.id, action="auth.login", subject="user", resource_id=user.id)
     await db.commit()
-    set_refresh_cookie(response, settings, raw_token, session.expires_at)
+    set_refresh_cookie(response, settings, raw_token, session.expires_at, scope)
     return AccessResponse(
         access_token=access_token(settings, user.id, session.family_id),
         user=UserView.model_validate(user),
@@ -101,12 +114,13 @@ async def login(
 
 @router.post("/refresh", dependencies=browser_write, responses={401: {}, 403: {}})
 async def refresh(
+    request: Request,
     response: Response,
     db: DatabaseSession,
     settings: SecurityConfig,
-    token: RefreshCookie = None,
+    scope: SessionScope = None,
 ) -> AccessResponse:
-    locked = await lock_session(db, token)
+    locked = await lock_session(db, request.cookies.get(cookie_name(scope)))
     now = datetime.now(UTC)
     if locked is None:
         raise unauthorized()
@@ -133,7 +147,7 @@ async def refresh(
     await db.flush()
     raw_token, session = new_session(db, user.id, previous)
     await db.commit()
-    set_refresh_cookie(response, settings, raw_token, session.expires_at)
+    set_refresh_cookie(response, settings, raw_token, session.expires_at, scope)
     return AccessResponse(
         access_token=access_token(settings, user.id, session.family_id),
         user=UserView.model_validate(user),
@@ -142,12 +156,13 @@ async def refresh(
 
 @router.post("/logout", status_code=204, dependencies=browser_write, responses={403: {}})
 async def logout(
+    request: Request,
     response: Response,
     db: DatabaseSession,
     settings: SecurityConfig,
-    token: RefreshCookie = None,
+    scope: SessionScope = None,
 ) -> None:
-    locked = await lock_session(db, token)
+    locked = await lock_session(db, request.cookies.get(cookie_name(scope)))
     if locked is not None:
         user, session = locked
         await revoke_sessions(db, user.id, session.family_id)
@@ -155,7 +170,7 @@ async def logout(
             db, actor_id=user.id, action="auth.logout", subject="user", resource_id=user.id
         )
         await db.commit()
-    clear_refresh_cookie(response, settings)
+    clear_refresh_cookie(response, settings, scope)
 
 
 @router.get("/me")
@@ -182,11 +197,13 @@ async def patch_me(
     response: Response,
     db: DatabaseSession,
     settings: SecurityConfig,
+    scope: SessionScope = None,
 ) -> UserView:
     values = payload.model_dump(exclude_unset=True, exclude={"current_password"})
     email_changed = "email" in values and values["email"] != actor.email
     if email_changed and payload.current_password is not None:
         await confirm_password(request, actor, payload.current_password, "change-email")
+        actor.email_verified = False
         await revoke_sessions(db, actor.id)
         record_audit(
             db, actor_id=actor.id, action="auth.email.changed", subject="user", resource_id=actor.id
@@ -198,7 +215,7 @@ async def patch_me(
     except IntegrityError:
         raise HTTPException(409, "Cette adresse e-mail est déjà utilisée.") from None
     if email_changed:
-        clear_refresh_cookie(response, settings)
+        clear_refresh_cookie(response, settings, scope)
     return UserView.model_validate(actor)
 
 
@@ -210,6 +227,7 @@ async def change_password(
     actor: CurrentUser,
     db: DatabaseSession,
     settings: SecurityConfig,
+    scope: SessionScope = None,
 ) -> None:
     await confirm_password(request, actor, payload.current_password, "change-password")
     if payload.current_password.get_secret_value() == payload.new_password.get_secret_value():
@@ -220,4 +238,4 @@ async def change_password(
         db, actor_id=actor.id, action="auth.password.changed", subject="user", resource_id=actor.id
     )
     await db.commit()
-    clear_refresh_cookie(response, settings)
+    clear_refresh_cookie(response, settings, scope)

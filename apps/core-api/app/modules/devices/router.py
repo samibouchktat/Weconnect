@@ -7,6 +7,7 @@ from sqlalchemy import case, func, select
 
 from app.core.session import DatabaseSession
 from app.modules.auth.dependencies import AdminUser, CurrentUser
+from app.modules.auth.sessions import lock_user
 from app.modules.device_credentials.service import issue_credential, revoke_credentials
 from app.modules.devices.models import Device, DeviceStatus
 from app.modules.devices.schemas import (
@@ -28,6 +29,7 @@ from app.modules.devices.service import (
 )
 from app.modules.protocols.catalog import GatewayCatalogClient, protocol_view
 from app.modules.protocols.models import Protocol
+from app.modules.rules.service import disable_referencing
 from app.modules.users.models import Role, User
 
 router = APIRouter(tags=["Équipements"])
@@ -234,12 +236,14 @@ async def update_device(
 
 @router.delete("/devices/{device_id}", status_code=204, responses={404: {}})
 async def archive_device(device_id: UUID, db: DatabaseSession, actor: ClientUser) -> None:
+    await lock_user(db, actor.id)
     device = await owned_device(db, device_id, actor.id, lock=True)
     if device.archived_at is None:
         now = datetime.now(UTC)
         device.archived_at = device.updated_at = now
         device.status = DeviceStatus.DISABLED
         await revoke_credentials(db, device.id, now)
+        await disable_referencing(db, device.id, actor.id)
         record_change(db, device, actor.id, "device.archived", now)
         await db.commit()
 

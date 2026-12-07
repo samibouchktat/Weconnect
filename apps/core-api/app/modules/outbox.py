@@ -7,6 +7,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 from weconnect_contracts.commands import CommandRequested, CommandUpdated
 from weconnect_contracts.device_registry import DeviceChange, ProtocolStatusChange
+from weconnect_contracts.notifications import (
+    NotificationCreated,
+    NotificationFinished,
+    NotificationRequested,
+)
 from weconnect_contracts.telemetry import TelemetryValidated
 
 from app.core.database import Base
@@ -34,7 +39,10 @@ def enqueue(
     | ProtocolStatusChange
     | TelemetryValidated
     | CommandRequested
-    | CommandUpdated,
+    | CommandUpdated
+    | NotificationCreated
+    | NotificationRequested
+    | NotificationFinished,
 ) -> None:
     db.add(
         OutboxEvent(

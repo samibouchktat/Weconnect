@@ -1,5 +1,6 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { ChangeDetectionStrategy, Component, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ButtonModule } from 'primeng/button';
 import { TagModule } from 'primeng/tag';
@@ -35,10 +36,16 @@ export class ClientsPage {
     last_name: ['', [Validators.required, Validators.maxLength(100)]],
     email: ['', [Validators.required, Validators.email]],
     password: [''],
+    email_verified: [false],
     status: this.fb.control<AccountStatus>('ACTIVE'),
   });
 
-  constructor() { this.load(0); }
+  constructor() {
+    this.form.controls.email.valueChanges.pipe(takeUntilDestroyed()).subscribe(()=>{
+      this.form.controls.email_verified.setValue(false);
+    });
+    this.load(0);
+  }
 
   protected load(page: number): void {
     if (this.query.invalid || page < 0) return;
@@ -61,20 +68,20 @@ export class ClientsPage {
     this.editError.set('');
     this.success.set('');
     this.editor.set(editor);
-    if (typeof editor === 'object' && editor) this.form.reset({ ...editor, password: '' });
-    else this.form.reset({ status: 'ACTIVE' });
+    if (typeof editor === 'object' && editor) this.form.reset({ ...editor, password: '' }, {emitEvent:false});
+    else this.form.reset({ status: 'ACTIVE', email_verified:false }, {emitEvent:false});
   }
 
   protected save(): void {
     const editor = this.editor();
     if (!editor) return;
-    const { first_name, last_name, email, password, status } = this.form.getRawValue();
+    const { first_name, last_name, email, password, status, email_verified } = this.form.getRawValue();
     if (this.form.invalid || (editor === 'create' && password.length < 12)) {
       this.editError.set('Renseignez les coordonnées et, pour un nouveau compte, un mot de passe d’au moins 12 caractères.');
       return;
     }
 
-    const names = { first_name, last_name, email };
+    const names = { first_name, last_name, email, email_verified };
     const request = editor === 'create'
       ? this.http.post<Account>(USERS, { ...names, password })
       : this.http.patch<Account>(USERS + '/' + editor.id, { ...names, status });

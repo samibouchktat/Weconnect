@@ -1,0 +1,147 @@
+<div class="content-shell">
+  <header class="page-header">
+    <div>
+      <h1>{{ admin ? 'Supervision des règles' : 'Règles d’automatisation' }}</h1>
+      <p>{{ admin ? 'Consultez les compteurs d’automatisation.' : 'Déclenchez des actions à partir des mesures de vos équipements.' }}</p>
+    </div>
+    @if (!admin && !draft()) {
+      <button pButton type="button" [disabled]="busy()" (click)="newRule()">
+        <i pButtonIcon class="pi pi-plus" aria-hidden="true"></i><span pButtonLabel>Nouvelle règle</span>
+      </button>
+    }
+  </header>
+  @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
+  @if (notice()) { <p class="feedback success" role="status">{{ notice() }}</p> }
+  @if (admin) {
+    @if (stats(); as inventory) {
+      <div class="workspace-grid">
+        <section class="form-card"><h2>Règles</h2><strong class="text-2xl">{{ inventory.rules }}</strong></section>
+        <section class="form-card"><h2>Règles actives</h2><strong class="text-2xl">{{ inventory.enabled }}</strong></section>
+      </div>
+    } @else if (!error()) { <p role="status">Chargement des compteurs…</p> }
+  } @else if (draft(); as editing) {
+    @if (selected()?.enabled) {
+      <p class="form-card muted">Cette règle est active. Une modification de sa logique la réarme à l’enregistrement.</p>
+    }
+    <wc-rule-form [draft]="editing" [sources]="sources()" [saving]="busy()" (saved)="save($event)"
+                  (changed)="draft.set($event)" (cancelled)="draft.set(null)" (search)="search($event)"/>
+  } @else if (selected(); as rule) {
+    <article class="form-card field-stack">
+      <button pButton type="button" severity="secondary" [text]="true" class="self-start" [disabled]="busy()" (click)="close()">
+        <i pButtonIcon class="pi pi-arrow-left" aria-hidden="true"></i><span pButtonLabel>Toutes les règles</span>
+      </button>
+      <div class="flex flex-wrap items-center gap-2">
+        <h2 class="text-xl font-bold">{{ rule.name }}</h2>
+        <p-tag [value]="rule.enabled ? 'Active' : 'En pause'" [severity]="rule.enabled ? 'success' : 'secondary'"/>
+      </div>
+      @if (rule.description) { <p class="muted">{{ rule.description }}</p> }
+      <div class="form-actions">
+        <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="busy()" (click)="edit(rule)">Modifier</button>
+        <button pButton type="button" [disabled]="busy()" (click)="rule.enabled ? toggle(rule) : confirming.set(true)">
+          {{ rule.enabled ? 'Mettre en pause' : 'Activer la règle' }}
+        </button>
+        <button pButton type="button" severity="danger" [text]="true" [disabled]="busy()" (click)="removing.set(true)">Archiver</button>
+      </div>
+      @if (confirming()) {
+        <p>Après activation, toute nouvelle mesure admissible pourra déclencher les actions configurées.</p>
+        <div class="form-actions">
+          <button pButton type="button" [loading]="busy()" (click)="toggle(rule)">Confirmer l’activation</button>
+          <button pButton type="button" severity="secondary" [text]="true" (click)="confirming.set(false)">Annuler</button>
+        </div>
+      }
+      @if (removing()) {
+        <p>Archiver cette règle ? Ses anciennes exécutions restent conservées en base.</p>
+        <div class="form-actions">
+          <button pButton type="button" severity="danger" [loading]="busy()" (click)="remove(rule)">Confirmer l’archivage</button>
+          <button pButton type="button" severity="secondary" [text]="true" (click)="removing.set(false)">Annuler</button>
+        </div>
+      }
+    </article>
+    <section class="form-card field-stack section-space" aria-labelledby="simulation">
+      <h2 id="simulation" class="font-semibold">Simuler la règle</h2>
+      <p class="muted">Saisissez un exemple de mesure. La simulation produit uniquement un résultat explicatif.</p>
+      @if (simulationFields().length) {
+        <div class="grid gap-3 sm:grid-cols-2">
+          @for (field of simulationFields(); track field.id) {
+            <wc-typed-value [field]="field" [label]="field.label" [value]="sample()[field.key] ?? null"
+                            (changed)="setSample(field.key,$event)"/>
+          }
+        </div>
+        <button pButton type="button" class="self-start" severity="secondary" [outlined]="true"
+                [loading]="busy()" (click)="simulate(rule)">Lancer le Dry Run</button>
+      } @else {
+        <p class="muted">Source indisponible avec la configuration actuelle.</p>
+      }
+      @if (simulation(); as result) {
+        <div class="rounded-lg border border-slate-200 p-3 field-stack" aria-live="polite">
+          <strong>{{ status[result.decision] ?? result.decision }}</strong>
+          <ul class="list-disc pl-5 text-sm">
+            @for (row of result.conditions; track $index) {
+              <li><strong>{{ row.key }}</strong> · {{ row.operator }} {{ valueText(row.expected) }} · Reçu {{ valueText(row.actual) }} · {{ status[row.result] }}</li>
+            }
+          </ul>
+          @if (result.actions.length) {
+            <p class="text-sm">Actions prévues ·
+              @for (action of result.actions; track $index) {
+                {{ actionLabels[action.kind] }}{{ $last ? '' : ', ' }}
+              }
+            </p>
+          }
+        </div>
+      }
+    </section>
+    <section class="form-card field-stack section-space" aria-labelledby="executions">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="executions" class="font-semibold">Historique des exécutions</h2>
+        <button pButton type="button" severity="secondary" [outlined]="true" (click)="refreshHistory()">Actualiser</button>
+      </div>
+      @for (row of history().slice(0,20); track row.id) {
+        <details class="rounded-lg border border-slate-200 p-3">
+          <summary class="cursor-pointer font-semibold">{{ row.executed_at | date:'short' }} · {{ status[row.outcome] }}</summary>
+          <p class="muted mt-2 text-sm">Règle · {{ row.configuration.name }}</p>
+          <ul class="list-disc pl-5 text-sm">
+            @for (action of row.actions; track $index) {
+              <li>{{ actionLabels[action.kind] }} · {{ status[action.status] ?? action.status }}
+                @if (action.detail) { <span class="muted"> · {{ status[action.detail] ?? action.detail }}</span> }
+              </li>
+            }
+          </ul>
+        </details>
+      } @empty {
+        <p class="muted">Aucune exécution enregistrée.</p>
+      }
+      <div class="form-actions">
+        @if (historyOffset() > 0) {
+          <button pButton type="button" severity="secondary" [text]="true" (click)="refreshHistory(historyOffset()-20)">Précédent</button>
+        }
+        @if (history().length > 20) {
+          <button pButton type="button" severity="secondary" [text]="true" (click)="refreshHistory(historyOffset()+20)">Suivant</button>
+        }
+      </div>
+    </section>
+  } @else {
+    <div class="field-stack">
+      @for (row of rows().slice(0,20); track row.id) {
+        <div class="form-card flex flex-wrap items-center justify-between gap-2">
+          <div><h2 class="font-semibold">{{ row.name }}</h2><small class="muted">{{ row.updated_at | date:'short' }}</small></div>
+          <div class="flex items-center gap-2">
+            <p-tag [value]="row.enabled ? 'Active' : 'En pause'" [severity]="row.enabled ? 'success' : 'secondary'"/>
+            <button pButton type="button" severity="secondary" [outlined]="true"
+                    [disabled]="busy()" (click)="open(row.id)" [attr.aria-label]="'Ouvrir '+row.name">Ouvrir</button>
+          </div>
+        </div>
+      } @empty {
+        @if (loading()) { <p role="status">Chargement des règles…</p> }
+        @else if (!error()) { <p class="form-card muted">Aucune règle. Créez une automatisation à partir d’une mesure.</p> }
+      }
+      <div class="form-actions">
+        @if (offset() > 0) {
+          <button pButton type="button" severity="secondary" [outlined]="true" (click)="load(offset()-20)">Précédent</button>
+        }
+        @if (rows().length > 20) {
+          <button pButton type="button" severity="secondary" [outlined]="true" (click)="load(offset()+20)">Suivant</button>
+        }
+      </div>
+    </div>
+  }
+</div>

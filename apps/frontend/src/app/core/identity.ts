@@ -11,6 +11,7 @@ export interface Account {
   first_name: string;
   last_name: string;
   email: string;
+  email_verified: boolean;
   role: Role;
   status: AccountStatus;
   created_at: string;
@@ -22,6 +23,18 @@ interface AccessResponse {
 }
 
 const AUTH = '/api/v1/auth';
+const SCOPE_KEY = 'weconnect.session-scope';
+const SCOPE_HEADER = 'X-WEConnect-Session';
+const SCOPE_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function restoredScope(): string | null {
+  try {
+    const scope = sessionStorage.getItem(SCOPE_KEY);
+    return scope && SCOPE_PATTERN.test(scope) ? scope : null;
+  } catch {
+    return null;
+  }
+}
 
 async function withSessionLock<T>(operation: () => Promise<T>): Promise<T> {
   return navigator.locks ? await navigator.locks.request('weconnect-session', operation) : operation();
@@ -32,13 +45,18 @@ export class Identity {
   private readonly http = inject(HttpClient);
   private readonly session = signal<AccessResponse | null>(null);
   private refreshInProgress?: Observable<Account | null>;
+  private scope = restoredScope();
 
   readonly account = computed(() => this.session()?.user ?? null);
   readonly token = computed(() => this.session()?.access_token ?? null);
 
   signIn(email: string, password: string): Observable<Account> {
     return defer(() => withSessionLock(async () => {
-      const session = await firstValueFrom(this.http.post<AccessResponse>(AUTH + '/login', { email, password }));
+      const scope = crypto.randomUUID();
+      const session = await firstValueFrom(this.http.post<AccessResponse>(AUTH + '/login', { email, password }, {
+        headers: { [SCOPE_HEADER]: scope },
+      }));
+      this.persistScope(scope);
       this.session.set(session);
       return session.user;
     }));
@@ -46,13 +64,14 @@ export class Identity {
 
   refresh(): Observable<Account | null> {
     this.refreshInProgress ??= defer(() => withSessionLock(async () => {
+      if (!this.scope) return null;
       try {
-        const session = await firstValueFrom(this.http.post<AccessResponse>(AUTH + '/refresh', null));
+        const session = await firstValueFrom(this.http.post<AccessResponse>(AUTH + '/refresh', null, this.cookieOptions()));
         this.session.set(session);
         return session.user;
       } catch (error) {
         if (error instanceof HttpErrorResponse && error.status === 401) {
-          this.session.set(null);
+          this.clearSession();
           return null;
         }
         throw error;
@@ -66,28 +85,50 @@ export class Identity {
 
   signOut(): Observable<void> {
     return defer(() => withSessionLock(async () => {
-      await firstValueFrom(this.http.post<void>(AUTH + '/logout', null));
-      this.session.set(null);
+      if (this.scope) await firstValueFrom(this.http.post<void>(AUTH + '/logout', null, this.cookieOptions()));
+      this.clearSession();
     }));
   }
 
   updateProfile(data: { first_name: string; last_name: string; email?: string; current_password?: string }): Observable<Account> {
-    return this.http.patch<Account>(AUTH + '/me', data).pipe(
-      tap(account => this.session.update(session =>
-        !session || data.email ? null : { ...session, user: account }
-      )),
+    return this.http.patch<Account>(AUTH + '/me', data, this.cookieOptions()).pipe(
+      tap(account => {
+        const current = this.session();
+        if (!current || current.user.id !== account.id) return;
+        if (current.user.email !== account.email) this.clearSession();
+        else this.session.set({ ...current, user: account });
+      }),
     );
   }
 
   updatePassword(current_password: string, new_password: string): Observable<void> {
-    return this.http.post<void>(AUTH + '/change-password', { current_password, new_password }).pipe(
-      tap(() => this.session.set(null)),
+    return this.http.post<void>(AUTH + '/change-password', { current_password, new_password }, this.cookieOptions()).pipe(
+      tap(() => this.clearSession()),
     );
+  }
+
+  private cookieOptions(): { headers: Record<string, string> } {
+    return { headers: this.scope ? { [SCOPE_HEADER]: this.scope } : {} };
+  }
+
+  private persistScope(scope: string | null): void {
+    this.scope = scope;
+    try {
+      if (scope) sessionStorage.setItem(SCOPE_KEY, scope);
+      else sessionStorage.removeItem(SCOPE_KEY);
+    } catch {
+      // The current session remains available in memory when storage is disabled.
+    }
+  }
+
+  private clearSession(): void {
+    this.persistScope(null);
+    this.session.set(null);
   }
 }
 
 function isProtected(url: string): boolean {
-  return /^\/api\/v1\/(?:admin\/(?:health|devices|protocols|dashboards)(?:[/?]|$)|devices(?:[/?]|$)|commands(?:[/?]|$)|dashboards(?:[/?]|$)|ws-ticket(?:[/?]|$)|protocols(?:[/?]|$)|openapi\.json(?:[/?]|$)|users(?:[/?]|$)|device-profiles(?:[/?]|$)|auth\/(?:me|change-password)(?:[/?]|$))/.test(url);
+  return /^\/api\/v1\/(?:admin\/(?:health|devices|protocols|dashboards|rules)(?:[/?]|$)|devices(?:[/?]|$)|commands(?:[/?]|$)|rules(?:[/?]|$)|notifications(?:[/?]|$)|dashboards(?:[/?]|$)|ws-ticket(?:[/?]|$)|protocols(?:[/?]|$)|openapi\.json(?:[/?]|$)|users(?:[/?]|$)|device-profiles(?:[/?]|$)|auth\/(?:me|change-password)(?:[/?]|$))/.test(url);
 }
 
 export const identityInterceptor: HttpInterceptorFn = (request, next) => {
@@ -95,6 +136,7 @@ export const identityInterceptor: HttpInterceptorFn = (request, next) => {
   const identity = inject(Identity);
   const router = inject(Router);
   const original = identity.token();
+  const accountId = identity.account()?.id;
   const send = (token: string | null) => next(token ?
     request.clone({ setHeaders: { Authorization: 'Bearer ' + token } }) : request
   );
@@ -103,10 +145,12 @@ export const identityInterceptor: HttpInterceptorFn = (request, next) => {
     if (!(error instanceof HttpErrorResponse) || error.status !== 401 || !original) {
       return throwError(() => error);
     }
+    if (identity.account()?.id !== accountId) return throwError(() => error);
     const current = identity.token();
     if (current && current !== original) return send(current);
     return identity.refresh().pipe(switchMap(account => {
-      if (account) return send(identity.token());
+      if (account?.id === accountId) return send(identity.token());
+      if (account) return throwError(() => error);
       void router.navigateByUrl('/connexion');
       return throwError(() => error);
     }));

@@ -10,6 +10,11 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from weconnect_contracts.commands import CommandRequested, CommandUpdated
 from weconnect_contracts.device_registry import DeviceChange, ProtocolStatusChange
+from weconnect_contracts.notifications import (
+    NotificationCreated,
+    NotificationFinished,
+    NotificationRequested,
+)
 from weconnect_contracts.telemetry import TelemetryValidated
 
 from app.modules.auth.sessions import utc
@@ -17,8 +22,16 @@ from app.modules.outbox import OutboxEvent
 
 logger = logging.getLogger(__name__)
 events = TypeAdapter(
-    DeviceChange | ProtocolStatusChange | TelemetryValidated | CommandRequested | CommandUpdated
+    DeviceChange
+    | ProtocolStatusChange
+    | TelemetryValidated
+    | CommandRequested
+    | CommandUpdated
+    | NotificationCreated
+    | NotificationRequested
+    | NotificationFinished
 )
+STREAMS = {"command.requested": "iot.commands", "notification.requested": "core.notifications"}
 
 
 async def relay_one(engine: AsyncEngine, redis: Redis) -> bool:
@@ -48,7 +61,7 @@ async def relay_one(engine: AsyncEngine, redis: Redis) -> bool:
             )
             async with asyncio.timeout(4):
                 await redis.xadd(
-                    "iot.commands" if event.event_type == "command.requested" else "core.events",
+                    STREAMS.get(event.event_type, "core.events"),
                     {"envelope": payload.model_dump_json()},
                     idmp=("weconnect-device-registry", event.id.bytes),
                 )

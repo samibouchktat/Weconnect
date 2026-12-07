@@ -34,12 +34,21 @@ import { Identity, errorMessage } from '../core/identity';
               <a routerLink="/administration/tableaux" routerLinkActive="active" ariaCurrentWhenActive="page">
                 <i class="pi pi-th-large" aria-hidden="true"></i> Supervision des tableaux
               </a>
+              <a routerLink="/administration/regles" routerLinkActive="active" ariaCurrentWhenActive="page">
+                <i class="pi pi-bolt" aria-hidden="true"></i> Supervision des règles
+              </a>
               <a routerLink="/administration/protocoles" routerLinkActive="active" ariaCurrentWhenActive="page">
                 <i class="pi pi-sitemap" aria-hidden="true"></i> Protocoles
               </a>
             } @else {
               <a routerLink="/tableaux" routerLinkActive="active" ariaCurrentWhenActive="page">
                 <i class="pi pi-th-large" aria-hidden="true"></i> Tableaux de bord
+              </a>
+              <a routerLink="/regles" routerLinkActive="active" ariaCurrentWhenActive="page">
+                <i class="pi pi-bolt" aria-hidden="true"></i> Automatisations
+              </a>
+              <a routerLink="/notifications" routerLinkActive="active" ariaCurrentWhenActive="page">
+                <i class="pi pi-bell" aria-hidden="true"></i> Notifications
               </a>
               <a routerLink="/equipements" routerLinkActive="active" ariaCurrentWhenActive="page">
                 <i class="pi pi-list" aria-hidden="true"></i> Mes équipements

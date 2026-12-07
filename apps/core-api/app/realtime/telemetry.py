@@ -1,7 +1,7 @@
 import asyncio
 from datetime import UTC, datetime
 from secrets import token_urlsafe
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from weconnect_contracts.commands import CommandUpdated
+from weconnect_contracts.notifications import NotificationCreated
 from weconnect_contracts.telemetry import TelemetryValidated
 
 from app.core.session import DatabaseSession
@@ -29,17 +30,24 @@ from app.modules.users.schemas import InputModel
 router = APIRouter(tags=["Temps réel"])
 TICKET_TTL = 30
 STREAM = "core.events"
-live_events = TypeAdapter(TelemetryValidated | CommandUpdated)
+live_events = TypeAdapter(TelemetryValidated | CommandUpdated | NotificationCreated)
 
 
 class TicketRequest(InputModel):
     device_id: UUID | None = None
     dashboard_id: UUID | None = None
+    notifications: Literal[True] | None = None
 
     @model_validator(mode="after")
     def single_scope(self) -> "TicketRequest":
-        if (self.device_id is None) == (self.dashboard_id is None):
-            raise ValueError("Sélectionnez un équipement ou un tableau.")
+        if (
+            sum(
+                value is not None
+                for value in (self.device_id, self.dashboard_id, self.notifications)
+            )
+            != 1
+        ):
+            raise ValueError("Sélectionnez un abonnement.")
         return self
 
 
@@ -69,7 +77,7 @@ async def grant(
 ) -> TicketGrant:
     if body.device_id is not None:
         await owned_device(db, body.device_id, owner.id)
-    else:
+    elif body.dashboard_id is not None:
         await owned_dashboard(db, body.dashboard_id, owner.id)
     if credentials is None:
         raise unauthorized()
@@ -82,6 +90,7 @@ async def grant(
         owner_id=owner.id,
         device_id=body.device_id,
         dashboard_id=body.dashboard_id,
+        notifications=body.notifications,
         family_id=UUID(claims["sid"]),
         access_expires_at=datetime.fromtimestamp(claims["exp"], UTC),
     )
@@ -111,6 +120,8 @@ async def authorized(connection: WebSocket, subscription: Subscription) -> set[U
                 )
             )
             return {device} if device is not None else None
+        if subscription.notifications:
+            return set()
         board = await db.scalar(
             select(Dashboard.id).where(
                 Dashboard.id == subscription.dashboard_id, Dashboard.owner_id == owner.id
@@ -171,6 +182,13 @@ async def events(socket: WebSocket) -> None:
                     try:
                         event = live_events.validate_json(fields[b"envelope"])
                     except (ValidationError, KeyError):
+                        continue
+                    if isinstance(event, NotificationCreated):
+                        if (
+                            subscription.notifications
+                            and event.payload.recipient_id == subscription.owner_id
+                        ):
+                            await socket.send_json({"type": "notification.created"})
                         continue
                     if event.payload.device_id not in device_ids:
                         continue

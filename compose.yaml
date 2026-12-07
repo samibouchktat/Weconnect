@@ -59,7 +59,14 @@ services:
     pull_policy: never
     init: true
     command: ["uvicorn", "app.workers.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8001"]
-    environment: *core-environment
+    environment:
+      <<: *core-environment
+      SMTP_HOST: ${WE_CONNECT_SMTP_HOST:-mailpit}
+      SMTP_PORT: ${WE_CONNECT_SMTP_PORT:-1025}
+      SMTP_FROM: ${WE_CONNECT_SMTP_FROM:-weconnect@weconnect.local}
+      SMTP_STARTTLS: ${WE_CONNECT_SMTP_STARTTLS:-false}
+      SMTP_USER: ${WE_CONNECT_SMTP_USER:-}
+      SMTP_PASSWORD: ${WE_CONNECT_SMTP_PASSWORD:-}
     depends_on:
       core-api: { condition: service_healthy }
       postgres: { condition: service_healthy }

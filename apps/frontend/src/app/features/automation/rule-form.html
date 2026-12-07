@@ -1,0 +1,169 @@
+<form class="field-stack" (submit)="$event.preventDefault(); submit()">
+  <section class="form-card field-stack" aria-labelledby="rule-identity">
+    <h2 id="rule-identity" class="font-semibold">Configuration</h2>
+    <label class="field">Nom de la règle
+      <input maxlength="100" [ngModel]="draft().name" name="name" (ngModelChange)="update({name:$event})">
+    </label>
+    <label class="field">Description
+      <textarea rows="2" maxlength="500" [ngModel]="draft().description" name="description"
+                (ngModelChange)="update({description:$event})"></textarea>
+    </label>
+  </section>
+  <section class="form-card field-stack" aria-labelledby="rule-when">
+    <h2 id="rule-when" class="font-semibold"><span class="text-teal-700">QUAND</span> · Déclencheur</h2>
+    <div class="flex flex-wrap items-end gap-2">
+      <label class="field flex-1">Rechercher un équipement
+        <input type="search" maxlength="120" [ngModel]="filter()" name="deviceSearch"
+               (ngModelChange)="filter.set($event)" (keydown.enter)="$event.preventDefault(); search.emit(filter())">
+      </label>
+      <button pButton type="button" severity="secondary" [outlined]="true" (click)="search.emit(filter())">Rechercher</button>
+    </div>
+    <div class="grid gap-3 sm:grid-cols-2">
+      <label class="field">Équipement source
+        <select [ngModel]="draft().device_id" name="device" (ngModelChange)="applySource($event)">
+          <option value="">Sélectionner un équipement</option>
+          @for (device of sources(); track device.id) {
+            <option [value]="device.id">{{ device.name }}</option>
+          }
+        </select>
+      </label>
+      <label class="field">Mesure déclenchante
+        <select [ngModel]="draft().trigger_definition_id" name="trigger" [disabled]="!source()"
+                (ngModelChange)="update({trigger_definition_id:$event})">
+          <option value="">Sélectionner une mesure</option>
+          @for (field of source()?.telemetry ?? []; track field.id) {
+            <option [value]="field.id">{{ field.label }}</option>
+          }
+        </select>
+      </label>
+    </div>
+  </section>
+  <section class="form-card field-stack" aria-labelledby="rule-if">
+    <h2 id="rule-if" class="font-semibold"><span class="text-teal-700">SI</span> · Conditions</h2>
+    <label class="field">Combinaison des conditions
+      <select [ngModel]="draft().mode" name="mode" (ngModelChange)="update({mode:$event})">
+        <option value="AND">Toutes les conditions (ET)</option>
+        <option value="OR">Au moins une condition (OU)</option>
+      </select>
+    </label>
+    @for (item of draft().conditions; track $index; let index = $index) {
+      <fieldset class="rounded-lg border border-slate-200 p-3 field-stack">
+        <legend class="px-1 text-sm font-semibold">Condition {{ index + 1 }}</legend>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <label class="field">Mesure de la condition
+            <select [ngModel]="item.definition_id" [name]="'definition'+index" [disabled]="!source()"
+                    (ngModelChange)="condition(index,{definition_id:$event,operator:'EQ',value:null})">
+              <option value="">Sélectionner une mesure</option>
+              @for (field of source()?.telemetry ?? []; track field.id) {
+                <option [value]="field.id">{{ field.label }}</option>
+              }
+            </select>
+          </label>
+          @for (field of source()?.telemetry ?? []; track field.id) {
+            @if (field.id === item.definition_id) {
+              <label class="field">Comparaison
+                <select [ngModel]="item.operator" [name]="'operator'+index"
+                        (ngModelChange)="condition(index,{operator:$event})">
+                  @for (operator of operatorOptions(field); track operator.key) {
+                    <option [value]="operator.key">{{ operator.label }}</option>
+                  }
+                </select>
+              </label>
+              <wc-typed-value [field]="field" label="Valeur de comparaison" [value]="item.value"
+                              (changed)="condition(index,{value:$event})"/>
+            }
+          }
+        </div>
+        @if (draft().conditions.length > 1) {
+          <button pButton type="button" severity="danger" [text]="true" class="self-start"
+                  (click)="removeCondition(index)">Retirer la condition</button>
+        }
+      </fieldset>
+    }
+    <button pButton type="button" severity="secondary" [outlined]="true" class="self-start"
+            [disabled]="draft().conditions.length >= 12" (click)="appendCondition()">Ajouter une condition</button>
+  </section>
+  <section class="form-card field-stack" aria-labelledby="rule-then">
+    <h2 id="rule-then" class="font-semibold"><span class="text-teal-700">ALORS</span> · Actions</h2>
+    <label class="field">Temporisation (secondes)
+      <input type="number" min="0" max="86400" step="1" [ngModel]="draft().cooldown_seconds" name="cooldown"
+             (ngModelChange)="update({cooldown_seconds:$event})">
+      <small class="muted">Après un déclenchement, la condition doit redevenir fausse pour réarmer la règle.</small>
+    </label>
+    @for (item of draft().actions; track $index; let index = $index) {
+      <fieldset class="rounded-lg border border-slate-200 p-3 field-stack">
+        <legend class="px-1 text-sm font-semibold">Action {{ index + 1 }}</legend>
+        <label class="field">Type d’action
+          <select [ngModel]="item.kind" [name]="'kind'+index" (ngModelChange)="actionKind(index,$event)">
+            <option value="IN_APP">{{ actionLabels.IN_APP }}</option>
+            <option value="EMAIL">{{ actionLabels.EMAIL }}</option>
+            <option value="COMMAND">{{ actionLabels.COMMAND }}</option>
+          </select>
+        </label>
+        @if (item.kind === 'COMMAND') {
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="field">Équipement cible
+              <select [ngModel]="item.device_id" [name]="'target'+index"
+                      (ngModelChange)="action(index,{...item,device_id:$event,definition_id:'',parameters:{}})">
+                <option value="">Sélectionner un équipement</option>
+                @for (device of sources(); track device.id) {
+                  <option [value]="device.id">{{ device.name }}</option>
+                }
+              </select>
+            </label>
+            <label class="field">Commande
+              <select [ngModel]="item.definition_id" [name]="'command'+index" [disabled]="!item.device_id"
+                      (ngModelChange)="action(index,{...item,definition_id:$event,parameters:{}})">
+                <option value="">Sélectionner une commande</option>
+                @for (definition of commands(item.device_id); track definition.id) {
+                  <option [value]="definition.id">{{ definition.label }}</option>
+                }
+              </select>
+            </label>
+            @for (definition of commands(item.device_id); track definition.id) {
+              @if (definition.id === item.definition_id) {
+                @for (parameter of definition.parameters; track parameter.key) {
+                  <wc-typed-value [field]="parameter" [label]="parameter.label + (parameter.required ? ' *' : '')"
+                                  [value]="item.parameters[parameter.key] ?? null"
+                                  (changed)="setParameter(index,parameter.key,$event)"/>
+                }
+              }
+            }
+          </div>
+        } @else {
+          @if (item.kind === 'EMAIL') {
+            <p class="muted text-sm">Destinataire · adresse vérifiée du propriétaire.</p>
+          }
+          <label class="field">Gravité
+            <select [ngModel]="item.severity" [name]="'severity'+index"
+                    (ngModelChange)="action(index,{...item,severity:$event})">
+              <option value="INFO">Information</option>
+              <option value="WARNING">Avertissement</option>
+              <option value="CRITICAL">Critique</option>
+            </select>
+          </label>
+          <label class="field">Titre de l’alerte
+            <input maxlength="120" [ngModel]="item.title" [name]="'title'+index"
+                   (ngModelChange)="action(index,{...item,title:$event})">
+          </label>
+          <label class="field">Message
+            <textarea rows="2" maxlength="1000" [ngModel]="item.message" [name]="'message'+index"
+                      (ngModelChange)="action(index,{...item,message:$event})"></textarea>
+          </label>
+        }
+        @if (draft().actions.length > 1) {
+          <button pButton type="button" severity="danger" [text]="true" class="self-start"
+                  (click)="removeAction(index)">Retirer l’action</button>
+        }
+      </fieldset>
+    }
+    <button pButton type="button" severity="secondary" [outlined]="true" class="self-start"
+            [disabled]="draft().actions.length >= 8" (click)="appendAction()">Ajouter une action</button>
+  </section>
+  @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
+  <div class="form-actions">
+    <button pButton type="submit" [loading]="saving()">Enregistrer la règle</button>
+    <button pButton type="button" severity="secondary" [outlined]="true"
+            [disabled]="saving()" (click)="cancelled.emit()">Annuler</button>
+  </div>
+</form>

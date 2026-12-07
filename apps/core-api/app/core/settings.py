@@ -16,6 +16,13 @@ class Settings(BaseSettings):
     redis_password: SecretStr
     service_token: SecretStr | None = Field(default=None, min_length=32)
 
+    smtp_host: str = ""
+    smtp_port: int = Field(default=1025, ge=1, le=65535)
+    smtp_from: str = "weconnect@weconnect.local"
+    smtp_starttls: bool = False
+    smtp_user: str = ""
+    smtp_password: SecretStr | None = None
+
     @property
     def database_url(self) -> URL:
         return URL.create(

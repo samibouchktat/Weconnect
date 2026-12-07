@@ -43,6 +43,16 @@ import { Identity } from '../../core/identity';
               <strong>Tableaux de bord</strong>
               <span>Composer et consulter vos tableaux de bord.</span>
             </a>
+            <a routerLink="/regles" class="workspace-link">
+              <span class="feature-icon pi pi-bolt" aria-hidden="true"></span>
+              <strong>Automatisations</strong>
+              <span>Créer et tester des règles à partir de vos mesures.</span>
+            </a>
+            <a routerLink="/notifications" class="workspace-link">
+              <span class="feature-icon pi pi-bell" aria-hidden="true"></span>
+              <strong>Notifications</strong>
+              <span>Consulter les alertes générées par vos règles.</span>
+            </a>
             <a routerLink="/equipements" class="workspace-link">
               <span class="feature-icon pi pi-list" aria-hidden="true"></span>
               <strong>Mes équipements</strong>

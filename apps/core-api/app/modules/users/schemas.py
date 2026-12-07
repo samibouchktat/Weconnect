@@ -30,6 +30,7 @@ class UserView(BaseModel):
 
     id: UUID
     email: Email
+    email_verified: bool
     first_name: str
     last_name: str
     role: Role
@@ -42,6 +43,7 @@ class ClientCreate(InputModel):
     first_name: Name
     last_name: Name
     password: NewPassword
+    email_verified: bool = Field(default=False, strict=True)
 
 
 class UserPatch(InputModel):
@@ -58,6 +60,7 @@ class UserPatch(InputModel):
 
 class ClientPatch(UserPatch):
     status: AccountStatus | None = None
+    email_verified: bool | None = Field(default=None, strict=True)
 
 
 class OwnProfilePatch(UserPatch):
