@@ -85,13 +85,13 @@ static int check_password(int event, void *event_data, void *userdata)
     return allowed ? MOSQ_ERR_SUCCESS : MOSQ_ERR_AUTH;
 }
 
-static bool telemetry_topic(const char *topic)
+static bool device_channel(const char *topic, const char *suffix)
 {
     size_t prefix = strlen(device_topic);
     if (strncmp(topic, device_topic, prefix) != 0 ||
-        strlen(topic) != prefix + 36 + strlen("/telemetry")) return false;
+        strlen(topic) != prefix + 36 + strlen(suffix)) return false;
     const char *id = topic + prefix;
-    if (strcmp(id + 36, "/telemetry") != 0) return false;
+    if (strcmp(id + 36, suffix) != 0) return false;
     for (size_t i = 0; i < 36; i++) {
         bool separator = i == 8 || i == 13 || i == 18 || i == 23;
         if (separator ? id[i] != '-' : strchr("0123456789abcdef", id[i]) == NULL) return false;
@@ -109,14 +109,19 @@ static int check_topic(int event, void *event_data, void *userdata)
     if (strcmp(username, health_user) == 0)
         return request->access == MOSQ_ACL_WRITE && strcmp(topic, health_topic) == 0
             ? MOSQ_ERR_SUCCESS : MOSQ_ERR_ACL_DENIED;
+    bool ingress = device_channel(topic, "/telemetry") || device_channel(topic, "/ack");
+    bool commands = device_channel(topic, "/commands");
     if (strcmp(username, gateway) == 0) {
         if (request->access == MOSQ_ACL_SUBSCRIBE &&
-            strcmp(topic, "weconnect/devices/+/telemetry") == 0) return MOSQ_ERR_SUCCESS;
-        return request->access == MOSQ_ACL_READ && telemetry_topic(topic)
+            (strcmp(topic, "weconnect/devices/+/telemetry") == 0 ||
+             strcmp(topic, "weconnect/devices/+/ack") == 0)) return MOSQ_ERR_SUCCESS;
+        if (request->access == MOSQ_ACL_READ && ingress) return MOSQ_ERR_SUCCESS;
+        return request->access == MOSQ_ACL_WRITE && commands && !request->retain
             ? MOSQ_ERR_SUCCESS : MOSQ_ERR_ACL_DENIED;
     }
-    if (request->access != MOSQ_ACL_WRITE || request->retain || !telemetry_topic(topic) ||
-        !safe_token(username, 28, 28) || strncmp(username, "dev_", 4) != 0)
+    bool allowed = (request->access == MOSQ_ACL_WRITE && ingress && !request->retain) ||
+        ((request->access == MOSQ_ACL_SUBSCRIBE || request->access == MOSQ_ACL_READ) && commands);
+    if (!allowed || !safe_token(username, 28, 28) || strncmp(username, "dev_", 4) != 0)
         return MOSQ_ERR_ACL_DENIED;
 
     char body[150];

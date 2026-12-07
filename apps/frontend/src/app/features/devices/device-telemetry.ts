@@ -77,6 +77,7 @@ interface History {
 export class DeviceTelemetry {
   readonly deviceId = input.required<string>();
   readonly updated = output<void>();
+  readonly commandsUpdated = output<void>();
   protected readonly connected = signal(false);
   protected readonly latest = signal<Measurement[]>([]);
   protected readonly history = signal<Measurement[]>([]);
@@ -169,6 +170,9 @@ export class DeviceTelemetry {
             this.connected.set(true);
             this.refresh();
             this.updated.emit();
+            this.commandsUpdated.emit();
+          } else if (data.type === 'command.updated') {
+            this.commandsUpdated.emit();
           } else if (data.type === 'telemetry.updated' && this.debounce === undefined) {
             this.debounce = window.setTimeout(() => {
               this.debounce = undefined;

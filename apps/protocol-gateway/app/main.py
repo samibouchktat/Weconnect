@@ -1,7 +1,7 @@
 import asyncio
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import AsyncExitStack, asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager, suppress
 
 from fastapi import FastAPI, Request, Response
 from httpx2 import AsyncClient
@@ -10,6 +10,7 @@ from weconnect_contracts.health import Check, HealthReport
 from weconnect_protocol_sdk import GatewayContext
 
 from app.catalog import router as catalog_router
+from app.commands import CommandQueue, consume
 from app.core_registry import CoreRegistry
 from app.registry import ProtocolRegistry
 from app.settings import Settings
@@ -57,12 +58,24 @@ def create_app(
                 verify_device=core.verify,
                 device_configuration=core.configuration,
                 mount_http=app.include_router,
+                command_delivery=core.delivery,
+                command_ack_allowed=core.command_ack_allowed,
+                pending_commands=CommandQueue(redis),
             )
             for adapter in app.state.adapters:
                 stack.push_async_callback(adapter.stop)
                 async with asyncio.timeout(10):
                     await adapter.start(context)
-            yield
+            if any("commands" in adapter.capabilities for adapter in app.state.adapters):
+                publications = asyncio.create_task(consume(redis, protocols, core))
+                try:
+                    yield
+                finally:
+                    publications.cancel()
+                    with suppress(asyncio.CancelledError):
+                        await publications
+            else:
+                yield
 
     api = FastAPI(
         title="WEConnect Protocol Gateway",

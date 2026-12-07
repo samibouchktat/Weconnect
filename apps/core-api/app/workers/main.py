@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager, suppress
 from fastapi import FastAPI
 
 from app.core.health import create_service
+from app.workers.commands import consume as consume_commands
 from app.workers.outbox import relay_loop
 from app.workers.telemetry import consume
 
@@ -19,6 +20,7 @@ def create_app() -> FastAPI:
             tasks = [
                 asyncio.create_task(relay_loop(resources.database, resources.redis)),
                 asyncio.create_task(consume(resources.database, resources.redis)),
+                asyncio.create_task(consume_commands(resources.database, resources.redis)),
             ]
             try:
                 yield

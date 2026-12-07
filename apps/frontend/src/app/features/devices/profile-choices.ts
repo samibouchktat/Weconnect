@@ -1,6 +1,8 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 
+import { type CommandDefinition } from '../profiles/profile-types';
+
 export interface ProfileChoice {
   id: string;
   name: string;
@@ -8,7 +10,7 @@ export interface ProfileChoice {
   visibility: 'PUBLIC' | 'PRIVATE';
   archived_at: string | null;
   telemetry: readonly unknown[];
-  commands: readonly unknown[];
+  commands: readonly CommandDefinition[];
 }
 
 @Injectable({providedIn: 'root'})

@@ -8,3 +8,14 @@ uv run --locked python .\simulators\send_telemetry.py mqtt --identifier IDENTIFI
 ```
 
 Remplacer les valeurs d’exemple par l’identifiant d’émission, l’UUID de l’équipement et les clés définies dans son profil. Le programme demande le secret masqué. Les ports habituels sont `18080` pour HTTP et `11883` pour MQTT. Utiliser `--http-url` ou `--mqtt-port` si le port a changé. [Recette du Sprint 3](../docs/recipes/sprint-3.md)
+
+## Réception de commandes
+
+Créer un profil avec une commande `set_power` et un paramètre obligatoire `enabled` de type **BOOLEAN**. Associer un équipement à ce profil et choisir la commande qui correspond à son protocole.
+
+```powershell
+uv run --locked python .\simulators\receive_commands.py http --identifier IDENTIFIANT --device-id UUID
+uv run --locked python .\simulators\receive_commands.py mqtt --identifier IDENTIFIANT --device-id UUID
+```
+
+Le simulateur demande le secret masqué et attend les commandes. Il conserve localement la décision par UUID et l’état booléen simulé. [Recette du Sprint 4](../docs/recipes/sprint-4.md)

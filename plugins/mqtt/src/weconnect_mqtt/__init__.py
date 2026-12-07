@@ -9,6 +9,7 @@ from paho.mqtt.packettypes import PacketTypes
 from paho.mqtt.properties import Properties
 from pydantic import JsonValue, SecretStr, ValidationError
 from pydantic_settings import BaseSettings
+from weconnect_contracts.commands import MqttAck, transport_event
 from weconnect_contracts.events import CommandEnvelope
 from weconnect_contracts.telemetry import MAX_MESSAGE_BYTES, TelemetryMessage, telemetry_received
 from weconnect_protocol_sdk import (
@@ -19,7 +20,8 @@ from weconnect_protocol_sdk import (
 )
 
 logger = logging.getLogger(__name__)
-TOPIC = "weconnect/devices/+/telemetry"
+TELEMETRY_TOPIC = "weconnect/devices/+/telemetry"
+ACK_TOPIC = "weconnect/devices/+/ack"
 
 
 class MqttSettings(BaseSettings):
@@ -62,6 +64,7 @@ class MqttAdapter(ProtocolAdapter):
         self._ready = False
         self._queue: asyncio.Queue[tuple[MQTTMessage, datetime, int]] = asyncio.Queue(maxsize=32)
         self._generation = 0
+        self._outbound: dict[int, asyncio.Future[bool]] = {}
         self._task = asyncio.create_task(self._consume())
         self._client = Client(
             CallbackAPIVersion.VERSION2,
@@ -76,6 +79,7 @@ class MqttAdapter(ProtocolAdapter):
         self._client.on_subscribe = self._subscribed
         self._client.on_disconnect = self._disconnect
         self._client.on_message = self._receive
+        self._client.on_publish = self._published
         self._client.reconnect_delay_set(min_delay=1, max_delay=10)
         connect = Properties(PacketTypes.CONNECT)
         connect.SessionExpiryInterval = 86400
@@ -87,7 +91,7 @@ class MqttAdapter(ProtocolAdapter):
 
     def _connect(self, client, _userdata, _flags, reason, _properties) -> None:
         if not reason.is_failure:
-            client.subscribe(TOPIC, qos=1)
+            client.subscribe([(TELEMETRY_TOPIC, 1), (ACK_TOPIC, 1)])
 
     def _disconnect(self, _client, _userdata, _flags, _reason, _properties) -> None:
         self._loop.call_soon_threadsafe(self._invalidate)
@@ -95,6 +99,9 @@ class MqttAdapter(ProtocolAdapter):
     def _invalidate(self) -> None:
         self._ready = False
         self._generation += 1
+        for future in self._outbound.values():
+            if not future.done():
+                future.set_result(False)
         while not self._queue.empty():
             self._queue.get_nowait()
 
@@ -102,6 +109,16 @@ class MqttAdapter(ProtocolAdapter):
         self._loop.call_soon_threadsafe(
             setattr, self, "_ready", all(not r.is_failure for r in reasons)
         )
+
+    def _published(self, _client, _userdata, mid, reason, _properties) -> None:
+        self._loop.call_soon_threadsafe(
+            self._complete_publish, mid, not reason.is_failure and reason.value != 16
+        )
+
+    def _complete_publish(self, mid: int, delivered: bool) -> None:
+        future = self._outbound.get(mid)
+        if future is not None and not future.done():
+            future.set_result(delivered)
 
     def _receive(self, _client, _userdata, message: MQTTMessage) -> None:
         self._loop.call_soon_threadsafe(self._schedule, message, datetime.now(UTC))
@@ -121,8 +138,14 @@ class MqttAdapter(ProtocolAdapter):
         try:
             if message.retain or len(message.payload) > MAX_MESSAGE_BYTES:
                 raise ValueError
-            device_id = UUID(message.topic.split("/")[2])
-            body = TelemetryMessage.model_validate_json(message.payload)
+            _, _, identifier, channel = message.topic.split("/")
+            device_id = UUID(identifier)
+            if channel == "ack":
+                body = MqttAck.model_validate_json(message.payload)
+            elif channel == "telemetry":
+                body = TelemetryMessage.model_validate_json(message.payload)
+            else:
+                raise ValueError
         except (IndexError, ValidationError, ValueError):
             logger.warning("mqtt_invalid_telemetry")
         else:
@@ -131,7 +154,18 @@ class MqttAdapter(ProtocolAdapter):
                 try:
                     device = await self._context.device_configuration(device_id)
                     if device is not None and device.protocol_id == self.protocol_id:
-                        await self._context.publish(telemetry_received(body, device, timestamp))
+                        if isinstance(body, MqttAck):
+                            allowed = await self._context.command_ack_allowed(
+                                device_id, body.command_id
+                            )
+                            if allowed:
+                                await self._context.publish(
+                                    transport_event(
+                                        device_id, body.command_id, success=body.success
+                                    )
+                                )
+                        else:
+                            await self._context.publish(telemetry_received(body, device, timestamp))
                     break
                 except RegistryUnavailable:
                     retry += 1
@@ -157,7 +191,29 @@ class MqttAdapter(ProtocolAdapter):
                 await self._task
 
     async def dispatch_command(self, command: CommandEnvelope) -> None:
-        raise NotImplementedError("MQTT command transport is outside the telemetry sprint")
+        remaining = int((command.expires_at - datetime.now(UTC)).total_seconds())
+        if not self._ready or not self._client.is_connected() or remaining <= 0:
+            raise RegistryUnavailable
+        properties = Properties(PacketTypes.PUBLISH)
+        properties.MessageExpiryInterval = remaining
+        receipt = self._client.publish(
+            f"weconnect/devices/{command.device_id}/commands",
+            command.model_dump_json(),
+            qos=1,
+            retain=False,
+            properties=properties,
+        )
+        if receipt.rc != MQTT_ERR_SUCCESS:
+            raise RegistryUnavailable
+        future = self._loop.create_future()
+        self._outbound[receipt.mid] = future
+        try:
+            async with asyncio.timeout(min(3, remaining)):
+                if not await future:
+                    raise RegistryUnavailable
+            await self._context.publish(transport_event(command.device_id, command.command_id))
+        finally:
+            self._outbound.pop(receipt.mid, None)
 
     async def health_check(self) -> bool:
         return self._ready and self._client.is_connected()

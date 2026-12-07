@@ -20,6 +20,12 @@ class EventPublisher:
         if stream is None:
             raise ValueError("Event type is outside the gateway's publishing contract")
         try:
-            await self._redis.xadd(stream, {"envelope": event.model_dump_json()})
+            fields = {"envelope": event.model_dump_json()}
+            if stream == "iot.acks":
+                await self._redis.xadd(
+                    stream, fields, idmp=("weconnect-command-transport", event.event_id.bytes)
+                )
+            else:
+                await self._redis.xadd(stream, fields)
         except RedisError:
             raise RegistryUnavailable from None

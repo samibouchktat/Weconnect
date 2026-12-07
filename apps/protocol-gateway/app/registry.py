@@ -48,5 +48,8 @@ class ProtocolRegistry:
     def version(self, protocol_id: str) -> str | None:
         return self._versions.get(protocol_id)
 
+    def adapter(self, protocol_id: str) -> ProtocolAdapter | None:
+        return self._adapters.get(protocol_id)
+
     def adapters(self) -> tuple[ProtocolAdapter, ...]:
         return tuple(self._adapters.values())

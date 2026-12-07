@@ -49,6 +49,9 @@ try {
     Assert-HttpStatus POST '/internal/v1/device-access/authorize' 404
     Assert-HttpStatus POST '/api/v1/ws-ticket' 401
     Assert-HttpStatus POST '/iot/v1/telemetry' 401
+    Assert-HttpStatus GET '/iot/v1/commands' 401
+    Assert-HttpStatus GET '/api/v1/commands/11111111-1111-4111-8111-111111111111' 401
+    Assert-HttpStatus GET '/internal/v1/commands/11111111-1111-4111-8111-111111111111/delivery' 404
 
     docker compose --profile dev exec -T core-api alembic current --check-heads
     if ($LASTEXITCODE) { throw 'Database is behind the current migration.' }

@@ -32,7 +32,12 @@
       }
     </section>
 
-    <wc-device-telemetry [deviceId]="item.id" (updated)="refreshConnection()" />
+    @if (profile(); as activeProfile) {
+      <wc-device-commands [deviceId]="item.id" [definitions]="activeProfile.commands"
+                          [canSend]="acceptsCommands(item)" [revision]="commandRevision()" />
+    }
+    <wc-device-telemetry [deviceId]="item.id" (updated)="refreshConnection()"
+                         (commandsUpdated)="refreshCommands()" />
 
     @if (confirm(); as action) {
       <section class="form-card field-stack section-space" aria-label="Confirmer l’action">

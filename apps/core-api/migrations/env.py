@@ -7,6 +7,7 @@ from app.core.database import Base, create_engine
 from app.core.settings import Settings
 from app.modules.audit import AuditLog  # noqa: F401
 from app.modules.auth import models as auth_models  # noqa: F401 - register metadata
+from app.modules.commands import models as command_models  # noqa: F401
 from app.modules.device_credentials import models as credential_models  # noqa: F401
 from app.modules.device_profiles import models as profile_models  # noqa: F401
 from app.modules.devices import models as device_models  # noqa: F401

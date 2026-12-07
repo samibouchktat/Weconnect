@@ -97,6 +97,19 @@ Les [instructions de recette](docs/recipes/sprint-2.md), le [modèle relationnel
 
 Le Core applique `0004_telemetry`. Les ports et les données sont conservés par la montée de version. Voir la [recette du Sprint 3](docs/recipes/sprint-3.md) et l’[ADR de collecte](docs/decisions/0003-telemetry-ingress.md).
 
+## Envoyer une commande
+
+Dans le profil d’un équipement, définir une commande et ses paramètres. Depuis la fiche **Commandes de l’équipement**, renseigner les valeurs puis confirmer l’envoi. Les états **Transmise**, **Confirmée**, **Échouée** et **Expirée** sont affichés dans l’historique. Le protocole de transport et l’ACK applicatif déterminent des étapes distinctes.
+
+| Fonction | Route |
+|---|---|
+| Création et historique du propriétaire | `POST /api/v1/devices/{id}/commands` et `GET /api/v1/devices/{id}/commands` |
+| Détail | `GET /api/v1/commands/{id}` |
+| Appareil HTTP | `GET /iot/v1/commands` et `POST /iot/v1/commands/{id}/ack` |
+| Appareil MQTT | Souscription à `weconnect/devices/<uuid>/commands` et publication sur `weconnect/devices/<uuid>/ack` |
+
+Le Core applique la migration additive `0005_commands`. Le [simulateur de commandes](simulators/README.md) et la [recette du Sprint 4](docs/recipes/sprint-4.md) permettent de vérifier l’aller-retour. Voir aussi l’[ADR de distribution](docs/decisions/0004-command-dispatch-and-ack.md).
+
 ## Vérifier le code
 
 Les commandes Python s’exécutent depuis la racine avec Python 3.12 et [uv](https://docs.astral.sh/uv/). Chaque application est testée dans son propre répertoire pour conserver l’isolation des deux paquets `app`.
@@ -109,7 +122,7 @@ uv run --locked --directory apps/protocol-gateway python -m pytest -q
 uv run --locked --directory apps/core-api alembic upgrade head --sql
 ```
 
-Le Core applique les migrations au démarrage Docker. La chaîne Alembic relie `0001_foundation`, `0002_identity_profiles`, `0003_device_management` et `0004_telemetry`. Les tests d’identité peuvent utiliser PostgreSQL en renseignant `WE_CONNECT_TEST_DATABASE_URL` vers une base de test. Chaque test PostgreSQL crée un schéma isolé. Les scénarios concurrents sont exécutés avec PostgreSQL.
+Le Core applique les migrations au démarrage Docker. La chaîne Alembic relie `0001_foundation`, `0002_identity_profiles`, `0003_device_management`, `0004_telemetry` et `0005_commands`. Les tests d’identité peuvent utiliser PostgreSQL en renseignant `WE_CONNECT_TEST_DATABASE_URL` vers une base de test. Chaque test PostgreSQL crée un schéma isolé. Les scénarios concurrents sont exécutés avec PostgreSQL.
 
 Pour le frontend, utiliser Node.js 22.16.0 et npm 11.10.0, puis exécuter les commandes suivantes.
 

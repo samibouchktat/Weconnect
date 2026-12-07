@@ -182,3 +182,27 @@ Branche `feature/sprint-3-telemetry`. Le Sprint 2 était encore en modifications
 ### Accès et suite
 
 [Connexion](http://127.0.0.1:18080/connexion), [Mes équipements](http://127.0.0.1:18080/equipements) et [Protocoles ADMIN](http://127.0.0.1:18080/administration/protocoles). Le benchmark de charge du broker reste au lot qualité. Les commandes et leurs ACK applicatifs restent au sprint suivant. Les changements sont locaux pour la revue.
+
+## 6 décembre 2026 · Sprint 4 — Commandes MQTT et HTTP
+
+Les Sprints 2 et 3 ont été publiés sur leurs branches GitHub respectives aux commits `2420c3f` et `570468a`. Le Sprint 4 part du Sprint 3 sur `feature/sprint-4-device-commands`. La branche `main` est restée à `ddce706`.
+
+### Réalisations
+
+- Commandes manuelles par profil et propriétaire avec paramètres typés, référence d’envoi idempotente, historique, échéance et audit. Migration additive `0005_commands` et OpenAPI Core **0.5.0**.
+- Distribution via l’outbox et les flux Redis `iot.commands` et `iot.acks`. Polling HTTP durable, MQTT QoS 1 avec échéance et ACL par appareil, traitement transactionnel des ACK et expiration sans écrasement d’un état terminal.
+- Formulaire Angular construit à partir du profil, confirmation d’envoi, historique paginé et mises à jour WebSocket. Actionneur de démonstration avec état et déduplication persistés localement.
+- Voir l’[ADR des commandes](decisions/0004-command-dispatch-and-ack.md), la [recette](recipes/sprint-4.md) et le [simulateur](../simulators/README.md).
+
+### Vérifications exécutées
+
+| Vérification | Commande ou méthode | Résultat |
+|---|---|---|
+| Ruff et build | `ruff check .`, `ruff format --check .`, `npm run build` | Conformes. Build Angular initial de **465,36 kB**. |
+| Pytest | `python -m pytest -q --tb=short` par service | **47 tests Core sur PostgreSQL 17.10**, **11 tests Gateway**, **44 réussites et 3 tests PostgreSQL ignorés sur SQLite**. |
+| Migrations | Montée Alembic, `alembic check`, retour à `0004_telemetry`, remontée | Réussis sur PostgreSQL jetable. Tête `0005_commands` vérifiée également sur la pile locale. |
+| Recette Docker isolée | `Test-Commands.py` et `Test-Telemetry.py` | ACK applicatifs HTTP et MQTT, résultat d’échec, idempotence, ACL, accusé étranger refusé, expiration, accusé tardif, WebSocket et non-régression de la télémétrie. |
+| Chromium | Playwright, Angular et API sur la pile isolée | Envoi depuis la fiche, états **En attente**, **Transmise**, **Confirmée** et affichage à 375 px. |
+| Console et routes locales | `docker compose --profile dev up -d --build --wait --wait-timeout 180`, `ps`, requêtes HTTP, contrôle OpenAPI | Huit conteneurs sains. Page de connexion en **200**, accès non authentifié aux commandes en **401**, route interne via Nginx en **404**. Les 2 comptes, 3 profils, 4 équipements et 37 mesures de démonstration sont toujours présents. |
+
+Le Sprint 4 tourne sur [WEConnect](http://127.0.0.1:18080/connexion) et reste sur sa branche locale pour la revue. Le prochain lot de la roadmap est le Dashboard Studio.

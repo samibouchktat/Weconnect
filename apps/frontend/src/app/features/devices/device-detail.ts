@@ -9,12 +9,13 @@ import { finalize, forkJoin, of, switchMap } from 'rxjs';
 import { errorMessage } from '../../core/identity';
 import { CredentialPanel } from './credential-panel';
 import { DeviceTelemetry } from './device-telemetry';
+import { DeviceCommands } from './device-commands';
 import { DeviceApi, type Device, type DeviceCredential, type DeviceDraft, type Protocol, type Scalar, STATUS_LABELS } from './device-api';
 import { type ProfileChoice, ProfileChoices } from './profile-choices';
 import { ProtocolConfiguration, configurationForm, configurationValues } from './protocol-configuration';
 
 @Component({
-  imports: [DatePipe, RouterLink, ButtonModule, TagModule, ReactiveFormsModule, CredentialPanel, ProtocolConfiguration, DeviceTelemetry],
+  imports: [DatePipe, RouterLink, ButtonModule, TagModule, ReactiveFormsModule, CredentialPanel, ProtocolConfiguration, DeviceTelemetry, DeviceCommands],
   templateUrl: './device-detail.html',
   changeDetection: ChangeDetectionStrategy.OnPush,
 })
@@ -31,6 +32,7 @@ export class DeviceDetail {
   protected readonly profiles = signal<ProfileChoice[]>([]);
   protected readonly profileQuery = this.fb.control('');
   protected readonly credential = signal<DeviceCredential | null>(null);
+  protected readonly commandRevision = signal(0);
   protected readonly editing = signal(false);
   protected readonly loading = signal(true);
   protected readonly busy = signal(false);
@@ -78,6 +80,14 @@ export class DeviceDetail {
       },
       error: error => this.error.set(errorMessage(error, 'Impossible de charger cet équipement.')),
     });
+  }
+
+  protected refreshCommands(): void { this.commandRevision.update(value => value + 1); }
+
+  protected acceptsCommands(device: Device): boolean {
+    return !device.archived_at && device.status !== 'DISABLED'
+      && !!this.protocols().find(protocol => protocol.id === device.protocol_id && protocol.enabled
+        && protocol.capabilities.includes('commands'));
   }
 
   protected refreshConnection(): void {

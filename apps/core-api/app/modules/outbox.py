@@ -5,6 +5,7 @@ from pydantic import JsonValue
 from sqlalchemy import DateTime, Index, String
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
+from weconnect_contracts.commands import CommandRequested, CommandUpdated
 from weconnect_contracts.device_registry import DeviceChange, ProtocolStatusChange
 from weconnect_contracts.telemetry import TelemetryValidated
 
@@ -28,7 +29,12 @@ class OutboxEvent(Base):
 
 
 def enqueue(
-    db: AsyncSession, event: DeviceChange | ProtocolStatusChange | TelemetryValidated
+    db: AsyncSession,
+    event: DeviceChange
+    | ProtocolStatusChange
+    | TelemetryValidated
+    | CommandRequested
+    | CommandUpdated,
 ) -> None:
     db.add(
         OutboxEvent(

@@ -7,11 +7,12 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.security import HTTPAuthorizationCredentials
 from jwt import InvalidTokenError
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 from redis.exceptions import RedisError
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
+from weconnect_contracts.commands import CommandUpdated
 from weconnect_contracts.telemetry import TelemetryValidated
 
 from app.core.session import DatabaseSession
@@ -25,6 +26,7 @@ from app.modules.users.models import AccountStatus, Role, User
 router = APIRouter(tags=["Temps réel"])
 TICKET_TTL = 30
 STREAM = "core.events"
+live_events = TypeAdapter(TelemetryValidated | CommandUpdated)
 
 
 class TicketRequest(BaseModel):
@@ -134,16 +136,17 @@ async def events(socket: WebSocket) -> None:
                 for entry_id, fields in batch:
                     cursor = entry_id
                     try:
-                        event = TelemetryValidated.model_validate_json(fields[b"envelope"])
+                        event = live_events.validate_json(fields[b"envelope"])
                     except (ValidationError, KeyError):
                         continue
                     if event.payload.device_id == subscription.device_id:
-                        await socket.send_json(
-                            {
-                                "type": "telemetry.updated",
-                                "telemetry": event.model_dump(mode="json"),
-                            }
-                        )
+                        payload = event.model_dump(mode="json")
+                        if isinstance(event, CommandUpdated):
+                            await socket.send_json({"type": "command.updated", "command": payload})
+                        else:
+                            await socket.send_json(
+                                {"type": "telemetry.updated", "telemetry": payload}
+                            )
     except (TimeoutError, ValidationError):
         await socket.close(code=1008)
     except (RedisError, SQLAlchemyError):

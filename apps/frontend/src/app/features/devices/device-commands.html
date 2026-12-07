@@ -1,0 +1,112 @@
+<section class="form-card field-stack section-space" aria-labelledby="commands-title">
+  <div class="section-heading">
+    <h2 id="commands-title">Commandes de l’équipement</h2>
+    <button pButton type="button" severity="secondary" [outlined]="true" (click)="refresh()">Actualiser les commandes</button>
+  </div>
+
+  @if (definitions().length && canSend()) {
+    <form class="field-stack" (submit)="$event.preventDefault(); prepare()">
+      <div class="form-grid">
+        <label class="field">Commande
+          <select [formControl]="selected" (change)="selectCommand(selected.value)">
+            @for (definition of definitions(); track definition.key) {
+              <option [value]="definition.key">{{ definition.label }}</option>
+            }
+          </select>
+        </label>
+        <label class="field">Échéance (secondes)
+          <input type="number" min="10" max="300" [formControl]="duration" required>
+        </label>
+      </div>
+      <div class="form-grid">
+        @for (entry of fields(); track entry.rule.key) {
+          @let bounds = entry.rule.constraints;
+          @switch (entry.rule.data_type) {
+            @case ('BOOLEAN') {
+              <label class="field">{{ entry.rule.label }}
+                <select [formControl]="entry.value" [required]="entry.rule.required">
+                  <option [ngValue]="null">Sélectionner</option>
+                  <option [ngValue]="true">Oui</option>
+                  <option [ngValue]="false">Non</option>
+                </select>
+              </label>
+            }
+            @case ('LOCATION') {
+              <label class="field">{{ entry.rule.label }} · latitude
+                <input type="number" min="-90" max="90" step="any" [formControl]="entry.lat" [required]="entry.rule.required">
+              </label>
+              <label class="field">{{ entry.rule.label }} · longitude
+                <input type="number" min="-180" max="180" step="any" [formControl]="entry.lon" [required]="entry.rule.required">
+              </label>
+            }
+            @case ('STRING') {
+              <label class="field">{{ entry.rule.label }}
+                @if (bounds.choices?.length) {
+                  <select [formControl]="entry.value" [required]="entry.rule.required">
+                    <option [ngValue]="null">Sélectionner</option>
+                    @for (choice of bounds.choices; track choice) { <option [value]="choice">{{ choice }}</option> }
+                  </select>
+                } @else {
+                  <input [formControl]="entry.value" [attr.minlength]="bounds.min_length ?? null"
+                         [attr.maxlength]="bounds.max_length ?? 1024" [required]="entry.rule.required">
+                }
+              </label>
+            }
+            @default {
+              <label class="field">{{ entry.rule.label }}
+                <input type="number" [formControl]="entry.value" [attr.min]="bounds.minimum ?? null"
+                       [attr.max]="bounds.maximum ?? null" [attr.step]="entry.rule.data_type === 'INTEGER' ? 1 : 'any'"
+                       [required]="entry.rule.required">
+              </label>
+            }
+          }
+        }
+      </div>
+      <div class="form-actions">
+        <button pButton type="submit" [disabled]="sending()">Préparer la commande</button>
+      </div>
+    </form>
+    @if (prepared()) {
+      <div class="form-actions" aria-label="Confirmation de commande">
+        <button pButton type="button" [loading]="sending()" (click)="send()">Confirmer l’envoi</button>
+        <button pButton type="button" severity="secondary" [text]="true" [disabled]="sending()"
+                (click)="prepared.set(null)">Annuler la commande</button>
+      </div>
+    }
+  } @else if (definitions().length) {
+    <p class="muted">L’envoi est indisponible pour cet équipement.</p>
+  } @else {
+    <p class="muted">Aucune commande définie dans cette version du profil.</p>
+  }
+
+  @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
+  @if (message()) { <p class="feedback success" role="status">{{ message() }}</p> }
+  <h3>Historique des commandes</h3>
+  @if (rows().length) {
+    <div class="table-scroll">
+      <table class="data-table">
+        <thead><tr><th scope="col">Commande</th><th scope="col">État</th><th scope="col">Enregistrée</th><th scope="col">Échéance</th></tr></thead>
+        <tbody>
+          @for (row of rows(); track row.id) {
+            <tr>
+              <th scope="row">{{ row.command_label }}</th>
+              <td><p-tag [value]="labels[row.status]" [severity]="severity(row.status)" /></td>
+              <td>{{ row.created_at | date:'medium' }}</td>
+              <td>{{ row.expires_at | date:'shortTime' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    </div>
+    <div class="form-actions">
+      @if (offset()) {
+        <button pButton type="button" severity="secondary" [outlined]="true" (click)="offset.set(offset() - pageSize)">Commandes précédentes</button>
+      }
+      @if (nextPage()) {
+        <button pButton type="button" severity="secondary" [outlined]="true" (click)="offset.set(offset() + pageSize)">Commandes suivantes</button>
+      }
+    </div>
+  } @else if (!loading()) {
+    <p class="empty-state">Aucune commande envoyée.</p>
+  }
+</section>
