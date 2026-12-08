@@ -1,0 +1,12 @@
+[build-system]
+requires = ["hatchling>=1.27,<2"]
+build-backend = "hatchling.build"
+
+[project]
+name = "weconnect-integration-probe"
+version = "0.1.0"
+requires-python = ">=3.12,<3.13"
+dependencies = ["weconnect-protocol-sdk"]
+
+[project.entry-points."weconnect.protocols"]
+integration_probe = "weconnect_integration_probe:IntegrationProbe"

@@ -256,3 +256,26 @@ La recette utilisateur du Sprint 6 a été validée le 7 décembre 2026. Le SMTP
 Le rechargement d’un onglet client pouvait restaurer la session administrateur ouverte entre-temps. Le navigateur partageait le cookie de renouvellement entre les deux connexions. Une connexion de la console possède désormais un identifiant aléatoire conservé par l’onglet. Le serveur utilise cet identifiant pour sélectionner son cookie HttpOnly. Le jeton d’accès reste en mémoire et la rotation du renouvellement reste gérée par le Core. Les onglets ouverts avant le correctif nécessitent une reconnexion.
 
 Chromium a reproduit le basculement avant correction. Après correction, la recette a vérifié les deux rôles dans la même fenêtre, les rechargements simultanés, une réponse authentifiée du centre Notifications et la déconnexion isolée. Les **20 tests ciblés** sur SQLite couvrant l’identité, les règles et les tableaux ont réussi, ainsi que les **18 tests d’identité et de concurrence** sur PostgreSQL. La console locale a été redéployée avec `docker compose -p weconnect --profile dev up -d --no-build --wait --wait-timeout 120`. Les huit services sont sains et les comptes, équipements et la règle du client sont présents.
+
+## 8 décembre 2026 · Sprint 7 — Intégration
+
+La branche `feature/sprint-7-integration` part du Sprint 6 publié au commit `8245834`.
+
+- Trois simulateurs de démonstration utilisent les parcours IoT habituels. La serre MQTT déclenche une commande à la prise HTTP, qui publie son état après acquittement. Le traceur MQTT alimente la carte GPS avec ses positions successives.
+- **Audit et livraisons** présente aux administrateurs un journal filtrable et des compteurs agrégés d’alertes internes et d’e-mails. Le journal expose l’heure, l’action, le résultat et les identifiants de trace. L’accès est contrôlé par le Core. Le contrat OpenAPI Core passe à **0.8.0** et la tête Alembic reste à `0007_automation`.
+- Le consommateur des règles borne les échecs persistants et conserve la référence de l’événement dans `core.rules.dead`. Le plugin de recette est découvert via le SDK dans une image Gateway dédiée, avec schéma exposé et désactivation par défaut.
+- [Recette de démonstration](recipes/sprint-7.md) · [ADR d’intégration et d’audit](decisions/0007-integration-et-audit.md) · [Simulateurs](../simulators/README.md)
+
+| Vérification | Commande ou méthode | Résultat |
+|---|---|---|
+| Qualité et build | `ruff check .`, `ruff format --check .`, `git diff --check`, `docker compose config --quiet`, `npm run build` dans l’image | Contrôles conformes. Bundle Angular initial de **490,09 kB**. |
+| Core et Gateway | `python -m pytest -q --tb=short` sur PostgreSQL 17.10 pour le Core, `python -m pytest -q` pour le Gateway | **55 tests Core** et **11 tests Gateway** réussis. |
+| Base de données | `alembic upgrade head`, `alembic check`, `alembic downgrade 0006_dashboard_studio`, `alembic upgrade head` | Aller-retour réussi en recette. Tête `0007_automation` confirmée localement avec `alembic current --check-heads`. |
+| Intégration | `Test-Demonstrations.py`, `Test-Telemetry.py`, `Test-Commands.py`, `Test-Automation.py` | Parcours MQTT et HTTP, ACK, alerte WebSocket, Mailpit, données GPS, rôles et découverte du plugin vérifiés sur une pile isolée. |
+| Interface | `node tests/e2e/Test-Operations.cjs` et recette Dashboard Studio sur Chromium | Audit, filtres, accès ADMIN et refus CLIENT testés. Deux sessions simultanées conservent leur rôle après rechargement. Affichage à 375 px vérifié. |
+| Reprise | Redémarrage du worker et rejeu d’un événement Redis en recette. Arrêt temporaire et redémarrage de Mailpit en recette. | Une exécution et trois actions après rejeu, sans doublon. L’e-mail a été reçu dans Mailpit à la deuxième tentative. La télémétrie continuait pendant l’indisponibilité SMTP. |
+| Déploiement local | `docker compose -p weconnect --profile dev up -d --build --wait --wait-timeout 180`, `ps`, contrôles HTTP et inventaire PostgreSQL | **8 services sains**. Console en **200**, API admin sans session en **401**, route interne via Nginx en **404**. Le Gateway local découvre HTTP et MQTT. La base locale contient **2 comptes, 3 profils, 6 équipements, 308 mesures, 1 tableau et 2 règles**. La pile de recette isolée a été arrêtée après les tests. |
+
+[Connexion](http://127.0.0.1:18080/connexion) · [Audit et livraisons](http://127.0.0.1:18080/administration/audit) · [Mailpit](http://127.0.0.1:18025/). Le broker MQTT écoute sur `127.0.0.1:11883`.
+
+La livraison SMTP a été vérifiée avec Mailpit. Le SMTP externe reste à valider dans l’environnement cible. La prochaine étape de la roadmap est **J19 — Qualité**, avec la mesure de charge Locust.

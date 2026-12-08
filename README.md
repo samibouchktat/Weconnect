@@ -124,6 +124,10 @@ Le menu **Automatisations** permet de définir un déclencheur, des conditions E
 
 Les routes client sont `/api/v1/rules`, `/api/v1/rules/{id}/dry-run`, `/api/v1/rules/{id}/executions` et `/api/v1/notifications`. Le contrat OpenAPI Core est en version **0.7.0**. Configurez un SMTP externe avec STARTTLS et une adresse du client attestée par l’administrateur pour tester une livraison hors Mailpit. [Recette](docs/recipes/sprint-6.md) · [ADR](docs/decisions/0006-automation-studio.md)
 
+## Intégration et supervision
+
+Les simulateurs **agriculture**, **maison** et **tracking** produisent des mesures synthétiques par les transports réels. La prise HTTP reçoit aussi les commandes et publie son état mesuré. Le client peut suivre les exécutions dans le Studio. L’administration consulte `/api/v1/admin/audit` et `/api/v1/admin/notifications` pour le journal technique et les compteurs de livraison. Contrat OpenAPI Core **0.8.0**. [Recette du Sprint 7](docs/recipes/sprint-7.md) · [Simulateurs](simulators/README.md)
+
 ## Vérifier le code
 
 Les commandes Python s’exécutent depuis la racine avec Python 3.12 et [uv](https://docs.astral.sh/uv/). Chaque application est testée dans son propre répertoire pour conserver l’isolation des deux paquets `app`.

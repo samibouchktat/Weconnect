@@ -103,6 +103,7 @@ async def create(body: RuleCreate, db: DatabaseSession, owner: ClientUser) -> Ru
     db.add(rule)
     await db.flush()
     await save_configuration(db, rule, body)
+    record_audit(db, actor_id=owner.id, action="rule.created", subject="rule", resource_id=rule.id)
     await db.commit()
     return RuleView(**body.model_dump(), id=rule.id, enabled=False, revision=rule.revision)
 

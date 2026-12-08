@@ -63,6 +63,12 @@ bootstrapApplication(App, {
             loadComponent: () => import('./app/features/automation/notifications-page').then(m => m.NotificationsPage),
           },
           {
+            path: 'administration/audit',
+            canActivate: [adminOnly],
+            title: 'WEConnect | Audit et livraisons',
+            loadComponent: () => import('./app/features/operations/operations-page').then(m => m.OperationsPage),
+          },
+          {
             path: 'administration/regles',
             canActivate: [adminOnly],
             data: {admin:true},

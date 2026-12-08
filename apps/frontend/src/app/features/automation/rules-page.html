@@ -74,7 +74,7 @@
       }
       @if (simulation(); as result) {
         <div class="rounded-lg border border-slate-200 p-3 field-stack" aria-live="polite">
-          <strong>{{ status[result.decision] ?? result.decision }}</strong>
+          <strong>{{ result.decision === 'TRIGGERED' ? 'Déclenchement prévu' : (status[result.decision] ?? result.decision) }}</strong>
           <ul class="list-disc pl-5 text-sm">
             @for (row of result.conditions; track $index) {
               <li><strong>{{ row.key }}</strong> · {{ row.operator }} {{ valueText(row.expected) }} · Reçu {{ valueText(row.actual) }} · {{ status[row.result] }}</li>

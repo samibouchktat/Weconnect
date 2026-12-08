@@ -39,7 +39,7 @@ import { AutomationApi, type NotificationItem } from './automation-api';
           </article>
         } @empty {
           @if (loading()) { <p role="status">Chargement des alertes…</p> }
-          @else if (!error()) { <p class="form-card muted">Aucune alerte reçue.</p> }
+          @else if (!error()) { <p class="form-card muted">Aucune alerte interne reçue.</p> }
         }
       </div>
       <div class="form-actions section-space">

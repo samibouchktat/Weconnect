@@ -1,0 +1,95 @@
+<div class="content-shell">
+  <header class="page-header">
+    <div>
+      <h1>Audit et livraisons</h1>
+      <p>Consultez le journal des opérations et l’état des notifications.</p>
+    </div>
+  </header>
+
+  <section class="form-card field-stack" aria-labelledby="delivery-health">
+    <div class="flex flex-wrap items-end justify-between gap-3">
+      <div>
+        <h2 id="delivery-health" class="font-semibold">Livraisons de notifications</h2>
+        <p class="muted text-sm">Pour les e-mails, « Acceptées » indique une réponse positive du serveur SMTP.</p>
+      </div>
+      <form class="flex flex-wrap items-end gap-2" (ngSubmit)="loadDeliveries()">
+        <label class="field">Période de mise à jour
+          <select name="hours" [(ngModel)]="hours">
+            <option [ngValue]="24">Dernières 24 heures</option>
+            <option [ngValue]="168">7 jours</option>
+            <option [ngValue]="720">30 jours</option>
+            <option [ngValue]="0">Tout l’historique</option>
+          </select>
+        </label>
+        <button pButton type="submit" severity="secondary" [outlined]="true" [loading]="loadingDeliveries()">Actualiser les livraisons</button>
+      </form>
+    </div>
+    @if (deliveryError()) { <p class="feedback error" role="alert">{{ deliveryError() }}</p> }
+    @if (deliveries(); as overview) {
+      <div class="grid gap-3 sm:grid-cols-2">
+        @for (channel of [{name:'E-mails',counts:overview.email},{name:'Alertes internes',counts:overview.in_app}]; track channel.name) {
+          <section class="rounded-lg border border-slate-200 p-4">
+            <h3 class="font-semibold">{{ channel.name }}</h3>
+            <dl class="mt-2 grid grid-cols-2 gap-3">
+              @for (status of statuses; track status.key) {
+                <div><dt class="muted text-sm">{{ status.label }}</dt><dd class="text-xl font-semibold">{{ channel.counts[status.key] }}</dd></div>
+              }
+            </dl>
+          </section>
+        }
+      </div>
+    }
+  </section>
+
+  <section class="form-card field-stack section-space" aria-labelledby="audit-log">
+    <h2 id="audit-log" class="font-semibold">Journal d’audit</h2>
+    <form class="grid items-end gap-3 sm:grid-cols-2" (ngSubmit)="apply()">
+      <label class="field">Opération
+        <input type="search" name="action" placeholder="Ex. auth.login" maxlength="80" [(ngModel)]="draft.action">
+      </label>
+      <label class="field">Résultat
+        <select name="result" [(ngModel)]="draft.result">
+          <option value="">Tous les résultats</option>
+          <option value="SUCCESS">Réussie</option>
+          <option value="DENIED">Refusée</option>
+          <option value="FAILED">Échec</option>
+          <option value="IGNORED">Ignorée</option>
+        </select>
+      </label>
+      <label class="field">Identifiant de corrélation
+        <input name="correlation" maxlength="36" [(ngModel)]="draft.correlation">
+      </label>
+      <button pButton type="submit" severity="secondary" [outlined]="true" [loading]="loading()">Filtrer le journal</button>
+    </form>
+    @if (error()) { <p class="feedback error" role="alert">{{ error() }}</p> }
+    @for (entry of rows().slice(0,pageSize); track entry.id) {
+      <details class="rounded-lg border border-slate-200 p-3">
+        <summary class="cursor-pointer">
+          <span class="inline-flex flex-wrap items-center gap-2">
+            <strong class="break-all">{{ entry.action }}</strong>
+            <p-tag [value]="results[entry.result] ?? entry.result" [severity]="severity(entry.result)" />
+            <span class="muted text-xs">{{ entry.created_at | date:'yyyy-MM-dd HH:mm:ss':'UTC' }} UTC</span>
+          </span>
+        </summary>
+        <dl class="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+          <div><dt class="muted">Auteur</dt><dd class="break-all">{{ entry.actor_id ?? 'Service WEConnect' }}</dd></div>
+          <div><dt class="muted">Ressource</dt><dd class="break-all">{{ entry.resource_type }} · {{ entry.resource_id ?? '—' }}</dd></div>
+          <div><dt class="muted">Identifiant de corrélation</dt><dd class="break-all">{{ entry.correlation_id }}</dd></div>
+        </dl>
+      </details>
+    } @empty {
+      @if (loading()) { <p role="status">Chargement du journal…</p> }
+      @else if (!error()) { <p class="muted">Aucune opération pour ces filtres.</p> }
+    }
+    <div class="form-actions">
+      @if (offset() > 0) {
+        <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="loading()"
+                (click)="load(offset()-pageSize)">Précédent</button>
+      }
+      @if (rows().length > pageSize) {
+        <button pButton type="button" severity="secondary" [outlined]="true" [disabled]="loading()"
+                (click)="load(offset()+pageSize)">Suivant</button>
+      }
+    </div>
+  </section>
+</div>

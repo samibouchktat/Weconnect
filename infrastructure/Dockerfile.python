@@ -27,7 +27,20 @@ COPY apps/core-api/alembic.ini /srv/alembic.ini
 COPY apps/core-api/migrations/ /srv/migrations/
 USER weconnect
 
-FROM runtime AS gateway
+FROM runtime AS gateway-runtime
 COPY --from=gateway-dependencies /opt/venv /opt/venv
 COPY apps/protocol-gateway/app/ /srv/app/
 USER weconnect
+
+FROM dependencies AS fixture-wheel
+COPY tests/fixtures/protocol-probe/ /fixture/
+RUN uv build --wheel --out-dir /wheels /fixture
+
+FROM gateway-runtime AS gateway-test-plugin
+USER root
+RUN --mount=type=bind,from=fixture-wheel,source=/wheels,target=/wheels \
+    /usr/local/bin/python -m pip install --no-index --no-deps \
+      --target /opt/venv/lib/python3.12/site-packages /wheels/*.whl
+USER weconnect
+
+FROM gateway-runtime AS gateway

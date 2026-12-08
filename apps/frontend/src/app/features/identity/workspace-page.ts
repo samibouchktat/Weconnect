@@ -32,6 +32,11 @@ import { Identity } from '../../core/identity';
               <strong>Inventaire des équipements</strong>
               <span>Consulter les équipements des comptes clients.</span>
             </a>
+            <a routerLink="/administration/audit" class="workspace-link">
+              <span class="feature-icon pi pi-list-check" aria-hidden="true"></span>
+              <strong>Audit et livraisons</strong>
+              <span>Consulter les opérations et les compteurs de notifications.</span>
+            </a>
             <a routerLink="/administration/tableaux" class="workspace-link">
               <span class="feature-icon pi pi-th-large" aria-hidden="true"></span>
               <strong>Supervision des tableaux</strong>

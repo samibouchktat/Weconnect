@@ -51,6 +51,10 @@ class SimulatedActuator:
             )
             return success
 
+    def enabled(self) -> bool:
+        row = self.db.execute("SELECT enabled FROM equipment WHERE id = 1").fetchone()
+        return bool(row and row[0])
+
     def close(self):
         self.db.close()
 

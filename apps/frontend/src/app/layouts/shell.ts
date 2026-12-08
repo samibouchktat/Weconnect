@@ -34,6 +34,9 @@ import { Identity, errorMessage } from '../core/identity';
               <a routerLink="/administration/tableaux" routerLinkActive="active" ariaCurrentWhenActive="page">
                 <i class="pi pi-th-large" aria-hidden="true"></i> Supervision des tableaux
               </a>
+              <a routerLink="/administration/audit" routerLinkActive="active" ariaCurrentWhenActive="page">
+                <i class="pi pi-list-check" aria-hidden="true"></i> Audit et livraisons
+              </a>
               <a routerLink="/administration/regles" routerLinkActive="active" ariaCurrentWhenActive="page">
                 <i class="pi pi-bolt" aria-hidden="true"></i> Supervision des règles
               </a>

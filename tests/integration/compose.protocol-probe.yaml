@@ -1,0 +1,5 @@
+services:
+  protocol-gateway:
+    image: weconnect-gateway:integration-probe
+    build:
+      target: gateway-test-plugin
